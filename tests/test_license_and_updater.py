@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from src.config import PostItem, filter_items_by_range
 from src.license_manager import (
     LICENSE_HEADERS,
     load_saved_license_key,
@@ -103,4 +104,13 @@ def test_apply_update_preserves_secrets(tmp_path: Path):
     assert (app_dir / "service_account.json").read_text(encoding="utf-8") == '{"keep": true}'
     assert (app_dir / ".license.json").read_text(encoding="utf-8") == '{"license_key": "MY-KEY"}'
     assert (app_dir / "app.py").read_text(encoding="utf-8") == "# new version\n"
+
+
+def test_filter_items_by_range():
+    items = [PostItem(tab_id=f"t.{i}", tab_name=f"Tab {i}", title=f"T{i}", description="D") for i in range(1, 11)]
+    assert len(filter_items_by_range(items, 0, 0)) == 10
+    assert [i.tab_name for i in filter_items_by_range(items, 3, 5)] == ["Tab 3", "Tab 4", "Tab 5"]
+    assert [i.tab_name for i in filter_items_by_range(items, 8, 0)] == ["Tab 8", "Tab 9", "Tab 10"]
+    assert [i.tab_name for i in filter_items_by_range(items, 0, 2)] == ["Tab 1", "Tab 2"]
+    assert [i.tab_name for i in filter_items_by_range(items, 4, 4)] == ["Tab 4"]
 

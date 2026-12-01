@@ -18,7 +18,7 @@ ROOT = Path(__file__).parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.config import PostResult, extract_google_doc_id, extract_google_sheet_info
+from src.config import PostResult, extract_google_doc_id, extract_google_sheet_info, filter_items_by_range
 from src.google_docs_reader import load_posts_from_google_doc
 from src.google_sheets_writer import SheetLogger
 from src.license_manager import (
@@ -198,18 +198,28 @@ class AutoPosterApp(ctk.CTk):
         ctk.CTkLabel(opts, text="Delay (sec):").pack(side="left", padx=(0, 6))
         default_plugin = self._current_plugin()
         self.delay_var = ctk.StringVar(value=str(int(default_plugin.info.default_delay)))
-        ctk.CTkEntry(opts, textvariable=self.delay_var, width=60).pack(side="left", padx=(0, 16))
+        ctk.CTkEntry(opts, textvariable=self.delay_var, width=52).pack(side="left", padx=(0, 12))
 
-        ctk.CTkLabel(opts, text="Single Tab # (0 = All):").pack(side="left", padx=(0, 6))
-        self.tab_var = ctk.StringVar(value="0")
-        ctk.CTkEntry(opts, textvariable=self.tab_var, width=60).pack(side="left", padx=(0, 16))
+        ctk.CTkLabel(opts, text="From Tab:").pack(side="left", padx=(0, 4))
+        self.from_tab_var = ctk.StringVar(value="0")
+        ctk.CTkEntry(opts, textvariable=self.from_tab_var, width=48).pack(side="left", padx=(0, 8))
 
-        ctk.CTkLabel(opts, text="CDP Port:").pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(opts, text="To:").pack(side="left", padx=(0, 4))
+        self.to_tab_var = ctk.StringVar(value="0")
+        ctk.CTkEntry(opts, textvariable=self.to_tab_var, width=48).pack(side="left", padx=(0, 4))
+        ctk.CTkLabel(opts, text="(0=All)", text_color="#94a3b8", font=ctk.CTkFont(size=11)).pack(
+            side="left", padx=(0, 12)
+        )
+
+        ctk.CTkLabel(opts, text="Port:").pack(side="left", padx=(0, 4))
         self.port_var = ctk.StringVar(value="9222")
-        ctk.CTkEntry(opts, textvariable=self.port_var, width=65).pack(side="left", padx=(0, 16))
+        ctk.CTkEntry(opts, textvariable=self.port_var, width=55).pack(side="left", padx=(0, 12))
+
+        self.auto_retry_var = ctk.BooleanVar(value=False)
+        ctk.CTkCheckBox(opts, text="Auto-Retry Failed", variable=self.auto_retry_var).pack(side="left", padx=(0, 12))
 
         self.dry_run_var = ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(opts, text="Dry-Run (Test Only)", variable=self.dry_run_var).pack(side="left", padx=(0, 16))
+        ctk.CTkCheckBox(opts, text="Dry-Run", variable=self.dry_run_var).pack(side="left", padx=(0, 10))
 
         ctk.CTkButton(opts, text="Save .env", width=95, fg_color="#0f766e", command=self._save_settings).pack(
             side="right"
@@ -596,13 +606,17 @@ class AutoPosterApp(ctk.CTk):
             self.doc_var.set(doc_id)
             self.sheet_var.set(sheet_id)
             delay = max(0.0, float(self.delay_var.get().strip() or "15"))
-            single_tab = int(self.tab_var.get().strip() or "0")
+            from_tab = int(self.from_tab_var.get().strip() or "0")
+            to_tab = int(self.to_tab_var.get().strip() or "0")
+            if from_tab < 0 or to_tab < 0 or (from_tab > 0 and to_tab > 0 and from_tab > to_tab):
+                raise ValueError("Invalid Tab Range (From Tab must be <= To Tab)")
             port = int(self.port_var.get().strip() or "9222")
         except Exception as exc:
             self._append_log(f"✗ Invalid settings: {exc}")
             return
 
         dry_run = self.dry_run_var.get()
+        auto_retry = self.auto_retry_var.get()
         plugin = self._current_plugin()
         self.stop_event.clear()
         self.progress_bar.set(0)
@@ -625,9 +639,10 @@ class AutoPosterApp(ctk.CTk):
 
                 log(f"=== Starting {plugin.info.display_name} ({'DRY-RUN' if dry_run else 'LIVE'}) ===")
                 items = load_posts_from_google_doc(doc_id, SA_PATH)
-                if single_tab > 0:
-                    items = [items[single_tab - 1]] if single_tab <= len(items) else []
-                    log(f"Filtered to Tab #{single_tab}")
+                if from_tab > 0 or to_tab > 0:
+                    items = filter_items_by_range(items, from_tab=from_tab, to_tab=to_tab)
+                    range_desc = f"{from_tab or 1} -> {to_tab or 'End'}"
+                    log(f"Filtered to Tab Range: {range_desc}")
 
                 logger = SheetLogger(sheet_id, SA_PATH)
                 posted_ids, posted_titles = logger.load_posted_keys(site_key=plugin.info.key)
@@ -662,6 +677,7 @@ class AutoPosterApp(ctk.CTk):
                         return
 
                     plugin.ensure_logged_in(page, log)
+                    failed_items = []
 
                     for idx, item in enumerate(pending, start=1):
                         if self.stop_event.is_set():
@@ -681,6 +697,7 @@ class AutoPosterApp(ctk.CTk):
                             live_url = ""
                             status = f"FAILED: {exc}"
                             failed_count += 1
+                            failed_items.append(item)
                             log(f"  ✗ FAILED ({elapsed:.1f}s): {exc}")
 
                         result = PostResult(
@@ -706,6 +723,45 @@ class AutoPosterApp(ctk.CTk):
                                 if self.stop_event.is_set():
                                     break
                                 time.sleep(0.5)
+
+                    # Optional Auto-Retry Failed Tabs (only if user checked Auto-Retry Failed)
+                    if auto_retry and failed_items and not self.stop_event.is_set() and not dry_run:
+                        log(f"\n🔄 Auto-retrying {len(failed_items)} failed tab(s) ...")
+                        for r_idx, item in enumerate(failed_items, start=1):
+                            if self.stop_event.is_set():
+                                log("⏹ Stopped by user during retry.")
+                                break
+                            log(f"[Retry {r_idx}/{len(failed_items)}] {item.title[:70]}")
+                            started = time.monotonic()
+                            try:
+                                live_url = plugin.post_one(page, item, dry_run=False, log=log)
+                                elapsed = time.monotonic() - started
+                                posted_count += 1
+                                failed_count -= 1
+                                log(f"  ✓ RETRY POSTED in {elapsed:.1f}s -> {live_url}")
+                                result = PostResult(
+                                    site_key=plugin.info.key,
+                                    tab_id=item.tab_id,
+                                    tab_name=item.tab_name,
+                                    title=item.title,
+                                    live_url=live_url,
+                                    status="POSTED (RETRY)",
+                                )
+                                try:
+                                    logger.append_result(result)
+                                    log("  ✓ URL saved to Sheet (IST)")
+                                except Exception as exc:
+                                    log(f"  [!] Sheet save failed: {exc}")
+                            except Exception as exc:
+                                elapsed = time.monotonic() - started
+                                log(f"  ✗ RETRY FAILED ({elapsed:.1f}s): {exc}")
+
+                            self._emit("stats", (total_tabs, done_tabs, pending_count, posted_count, failed_count))
+                            if r_idx < len(failed_items) and delay > 0:
+                                for _ in range(int(delay * 2)):
+                                    if self.stop_event.is_set():
+                                        break
+                                    time.sleep(0.5)
 
                 self._emit("done", f"=== Finished: ✓ {posted_count} posted, ✗ {failed_count} failed ===")
             except Exception as exc:

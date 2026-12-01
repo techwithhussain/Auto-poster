@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
+  "version": "1.2.0",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Centered License Activation dialog and hid main UI until activated."
+  "notes": "Added Tab Range (From -> To) and optional Auto-Retry Failed checkbox."
 }
 

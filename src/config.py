@@ -98,6 +98,17 @@ def extract_google_sheet_info(url_or_id: str) -> tuple[str, int | None]:
     return sheet_id, gid
 
 
+def filter_items_by_range(items: list[PostItem], from_tab: int = 0, to_tab: int = 0) -> list[PostItem]:
+    """Slice 1-based tab range [from_tab, to_tab] (0 means unbounded)."""
+    if from_tab < 0 or to_tab < 0:
+        raise ValueError("Tab numbers must be >= 0")
+    if from_tab > 0 and to_tab > 0 and from_tab > to_tab:
+        raise ValueError(f"From Tab ({from_tab}) cannot be greater than To Tab ({to_tab})")
+    start_idx = max(0, from_tab - 1) if from_tab > 0 else 0
+    end_idx = to_tab if to_tab > 0 else len(items)
+    return items[start_idx:end_idx]
+
+
 def _merge_selectors(custom: dict[str, Any] | None) -> dict[str, list[str]]:
     merged = {k: list(v) for k, v in DEFAULT_ODOO_SELECTORS.items()}
     if not custom:
