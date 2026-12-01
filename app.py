@@ -373,12 +373,22 @@ class AutoPosterApp(ctk.CTk):
             self._show_license_dialog(initial_error="")
 
     def _show_license_dialog(self, initial_error: str = "") -> None:
+        self.withdraw()
         dlg = ctk.CTkToplevel(self)
         dlg.title("AutoPoster Pro — License Activation")
-        dlg.geometry("460x260")
+        w, h = 460, 270
+        sx = (dlg.winfo_screenwidth() - w) // 2
+        sy = (dlg.winfo_screenheight() - h) // 2
+        dlg.geometry(f"{w}x{h}+{sx}+{sy}")
         dlg.resizable(False, False)
-        dlg.transient(self)
+        dlg.attributes("-topmost", True)
+        dlg.lift()
         dlg.grab_set()
+        if LOGO_ICO.exists():
+            try:
+                dlg.iconbitmap(str(LOGO_ICO))
+            except Exception:
+                pass
 
         def on_close() -> None:
             dlg.destroy()
@@ -390,7 +400,7 @@ class AutoPosterApp(ctk.CTk):
             dlg,
             text="Enter License Key",
             font=ctk.CTkFont(size=18, weight="bold"),
-        ).pack(pady=(18, 4))
+        ).pack(pady=(20, 4))
 
         ctk.CTkLabel(
             dlg,
@@ -428,9 +438,12 @@ class AutoPosterApp(ctk.CTk):
                 self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
                 self._append_log(f"✓ License activated: {res.message}")
                 dlg.destroy()
+                self.deiconify()
+                self.lift()
             else:
                 status_lbl.configure(text=res.message, text_color="#f87171")
 
+        key_entry.bind("<Return>", lambda _e: activate())
         ctk.CTkButton(dlg, text="Activate License", width=180, command=activate).pack(pady=(8, 14))
 
     def _check_update_clicked(self) -> None:
