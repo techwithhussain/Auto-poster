@@ -1,0 +1,51 @@
+# Multi-site configuration for forum posting automation.
+# Add a new key under `sites:` whenever you want to post to another site.
+
+sites:
+  odoo_help:
+    name: "Odoo Help Forum"
+    login_url: "https://www.odoo.com/web/login"
+    ask_url: "https://www.odoo.com/forum/help-1/ask"
+    email_env: "ODOO_HELP_EMAIL"
+    password_env: "ODOO_HELP_PASSWORD"
+    # Optional default tag(s) if the forum requires at least one tag
+    default_tags: []
+    selectors:
+      login_email:
+        - 'input[name="login"]'
+        - "#login"
+      login_password:
+        - 'input[name="password"]'
+        - "#password"
+      login_submit:
+        - 'form.oe_login_form .oe_login_buttons button[type="submit"]'
+        - 'form.oe_login_form button.btn-primary[type="submit"]'
+        - 'button[type="submit"]'
+      title:
+        - 'input[name="post_name"]'
+        - 'input[name="name"]'
+      description:
+        - '.odoo-editor-editable[contenteditable="true"]'
+        - '.note-editable[contenteditable="true"]'
+        - 'div[contenteditable="true"].o_wysiwyg_wrapper'
+        - 'textarea[name="content"]'
+        - 'textarea[name="description"]'
+      tags_input:
+        - 'input.select2-input'
+        - 'input[name="tags"]'
+      submit:
+        - 'form[action*="/ask"] button[type="submit"]'
+        - 'form.js_website_submit_form button[type="submit"]'
+        - 'button.o_wforum_submit_post'
+        - 'button[type="submit"]:has-text("Post")'
+
+  # Example template for another Odoo-based forum site:
+  # another_odoo_site:
+  #   name: "Another Odoo Forum"
+  #   login_url: "https://example.com/web/login"
+  #   ask_url: "https://example.com/forum/general-1/ask"
+  #   email_env: "SITE2_EMAIL"
+  #   password_env: "SITE2_PASSWORD"
+  #   default_tags: []
+  #   selectors: {}  # Inherits Odoo defaults when omitted
+

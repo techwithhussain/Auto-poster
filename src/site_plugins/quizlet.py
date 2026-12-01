@@ -1,0 +1,219 @@
+"""Quizlet Study Guides plugin (https://quizlet.com/study-guides/upload)."""
+
+from __future__ import annotations
+
+import time
+from typing import Callable
+
+from src.config import PostItem
+from src.site_plugins import SiteInfo
+
+
+class QuizletPlugin:
+    """Posts Google Doc tabs to Quizlet Study Guides with exact content replacement."""
+
+    info = SiteInfo(
+        key="quizlet",
+        display_name="Quizlet (Study Guides)",
+        login_url="https://quizlet.com/login",
+        chrome_profile_dir=r"C:\ChromeDebug",
+        default_delay=10.0,
+        notes="Log in to Quizlet in the launched Chrome window; solve Press & Hold if prompted.",
+    )
+
+    UPLOAD_URL = "https://quizlet.com/study-guides/upload"
+
+    def ensure_logged_in(self, page, log: Callable[[str], None]) -> None:
+        page.goto("https://quizlet.com/latest", wait_until="domcontentloaded", timeout=20000)
+        time.sleep(1.5)
+        if "login" in page.url.lower() or "sign-in" in page.url.lower():
+            raise RuntimeError("Not logged in to Quizlet — please log in inside Chrome first")
+        log("✓ Logged in to Quizlet!")
+
+    def post_one(
+        self,
+        page,
+        item: PostItem,
+        dry_run: bool,
+        log: Callable[[str], None],
+    ) -> str:
+        page.goto(self.UPLOAD_URL, wait_until="domcontentloaded", timeout=30000)
+        time.sleep(3)
+
+        if "login" in page.url.lower() or "sign-in" in page.url.lower():
+            raise RuntimeError("Not logged in — log in to Quizlet in Chrome first")
+
+        page_text = page.inner_text("body")
+        if "press & hold" in page_text.lower() or "confirm you are human" in page_text.lower():
+            log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
+            time.sleep(30)
+            page.reload(wait_until="domcontentloaded")
+            time.sleep(3)
+
+        try:
+            page.wait_for_selector("textarea", timeout=20000)
+        except Exception:
+            body_now = page.inner_text("body").lower()
+            if "press & hold" in body_now or "confirm you are human" in body_now:
+                log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
+                time.sleep(30)
+                page.reload(wait_until="domcontentloaded")
+                time.sleep(3)
+                page.wait_for_selector("textarea", timeout=20000)
+            else:
+                raise
+        notes_text = f"{item.title}\n\n{item.description}"
+
+        textarea = page.locator("textarea").first
+        textarea.click()
+        textarea.fill("")
+        textarea.fill(notes_text)
+        time.sleep(0.5)
+        log(f"  Filled {len(notes_text):,} characters")
+
+        if dry_run:
+            log(f"  [DRY-RUN] ✓ Would generate study guide for: {item.title[:50]}")
+            return f"DRY_RUN://{self.UPLOAD_URL}"
+
+        generate_btn = page.locator("button[name='Generate'], button:has-text('Generate')").first
+        if not generate_btn.is_visible():
+            raise RuntimeError("Generate button not found or not visible")
+
+        study_guide_url = None
+        for attempt in range(1, 4):
+            if attempt > 1:
+                log(f"  🔄 Retry attempt {attempt}/3 ...")
+                page.goto(self.UPLOAD_URL, wait_until="domcontentloaded", timeout=30000)
+                time.sleep(3)
+                try:
+                    page.wait_for_selector("textarea", timeout=20000)
+                except Exception:
+                    body_now = page.inner_text("body").lower()
+                    if "press & hold" in body_now or "confirm you are human" in body_now:
+                        log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
+                        time.sleep(30)
+                        page.reload(wait_until="domcontentloaded")
+                        time.sleep(3)
+                        page.wait_for_selector("textarea", timeout=20000)
+                    else:
+                        raise
+                textarea = page.locator("textarea").first
+                textarea.click()
+                textarea.fill("")
+                textarea.fill(notes_text)
+                time.sleep(0.5)
+                generate_btn = page.locator("button[name='Generate'], button:has-text('Generate')").first
+
+            generate_btn.click()
+            log("  Clicked Generate — waiting for study guide ...")
+
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                time.sleep(2)
+                current_url = page.url
+                if "study-guide" in current_url and "upload" not in current_url:
+                    study_guide_url = current_url
+                    break
+                try:
+                    body_text = page.inner_text("body")
+                    if "there was an error" in body_text.lower() or "please try again" in body_text.lower():
+                        log(f"  ⚠️  Quizlet error on attempt {attempt} — retrying ...")
+                        break
+                except Exception:
+                    pass
+
+            if study_guide_url:
+                break
+            if attempt == 3:
+                raise RuntimeError("Quizlet Generate failed 3 times")
+
+        time.sleep(2)
+        log(f"  Study guide created: {study_guide_url}")
+        log("  Opening Edit mode to paste exact original content ...")
+
+        page.goto(study_guide_url, wait_until="domcontentloaded", timeout=30000)
+        time.sleep(3)
+        page.evaluate("window.scrollTo(0, 400)")
+        time.sleep(1)
+
+        clicked = page.evaluate("""() => {
+            const buttons = Array.from(document.querySelectorAll("button"));
+            const editBtn = buttons.find(b => b.textContent.trim() === "Edit");
+            if (editBtn) { editBtn.click(); return true; }
+            return false;
+        }""")
+        if not clicked:
+            try:
+                page.locator("button:has-text('Edit')").last.click(force=True)
+                clicked = True
+            except Exception:
+                pass
+
+        if not clicked:
+            log("  [!] Edit button not clickable — returning view URL")
+            return study_guide_url
+
+        time.sleep(3)
+        page.wait_for_selector("[contenteditable='true']", timeout=15000)
+        time.sleep(1)
+
+        editor = page.locator("[contenteditable='true']").first
+        editor.scroll_into_view_if_needed()
+        editor.click()
+        time.sleep(0.5)
+
+        # Use real Ctrl+A + Backspace so ProseMirror/TipTap deletes 100% of AI content
+        for _ in range(3):
+            page.keyboard.press("Control+a")
+            time.sleep(0.2)
+            page.keyboard.press("Backspace")
+            time.sleep(0.3)
+            remaining = editor.inner_text().strip()
+            if not remaining:
+                break
+
+        # Fallback if editor still has leftover nodes
+        if editor.inner_text().strip():
+            editor.evaluate("""(el) => {
+                el.focus();
+                el.innerHTML = '<p><br></p>';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            }""")
+            time.sleep(0.3)
+            editor.click()
+
+        exact_content = f"{item.title}\n\n{item.description}"
+        editor.evaluate(
+            """(el, text) => {
+            el.focus();
+            const lines = text.split('\\n');
+            for (let i = 0; i < lines.length; i++) {
+                if (i > 0) document.execCommand('insertParagraph', false, null);
+                if (lines[i]) document.execCommand('insertText', false, lines[i]);
+            }
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }""",
+            exact_content,
+        )
+        time.sleep(1.5)
+        log(f"  ✓ Exact content pasted ({len(exact_content):,} chars)")
+
+        try:
+            done_btn = page.locator("button:has-text('Done')").first
+            if done_btn.is_visible():
+                done_btn.click()
+                time.sleep(3)
+                log("  ✓ Saved!")
+            else:
+                page.evaluate("""() => {
+                    const btns = Array.from(document.querySelectorAll("button"));
+                    const done = btns.find(b => b.textContent.trim() === "Done");
+                    if (done) done.click();
+                }""")
+                time.sleep(3)
+        except Exception as exc:
+            log(f"  [!] Done button issue: {exc}")
+
+        return study_guide_url
+

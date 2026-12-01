@@ -1,0 +1,13 @@
+.env
+service_account.json
+.license.json
+.venv/
+sessions/
+screenshots/
+*.zip
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+debug_screenshots/
+

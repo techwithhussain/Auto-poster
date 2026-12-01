@@ -1,0 +1,11 @@
+playwright>=1.48.0
+google-api-python-client>=2.140.0
+google-auth>=2.35.0
+gspread>=6.1.0
+PyYAML>=6.0.2
+python-dotenv>=1.0.1
+pytest>=8.3.0
+customtkinter>=5.2.2
+pillow>=10.0.0
+requests>=2.31.0
+
