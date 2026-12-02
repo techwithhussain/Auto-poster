@@ -14,6 +14,7 @@ from src.license_manager import (
     save_license_key,
     verify_license_online,
 )
+from src.pdf_generator import create_pdf_from_post
 from src.updater import apply_update_from_zip, get_local_version, parse_version
 
 
@@ -113,4 +114,16 @@ def test_filter_items_by_range():
     assert [i.tab_name for i in filter_items_by_range(items, 8, 0)] == ["Tab 8", "Tab 9", "Tab 10"]
     assert [i.tab_name for i in filter_items_by_range(items, 0, 2)] == ["Tab 1", "Tab 2"]
     assert [i.tab_name for i in filter_items_by_range(items, 4, 4)] == ["Tab 4"]
+
+
+def test_create_pdf_from_post(tmp_path: Path):
+    pdf_path = create_pdf_from_post(
+        title="Test Airline: Guide & Tips ✈️",
+        body="Line 1: Hello world\n\nLine 2: Bullet • Item — Done",
+        output_dir=tmp_path,
+        prefix="Tab 1",
+    )
+    assert pdf_path.exists()
+    assert pdf_path.suffix == ".pdf"
+    assert pdf_path.stat().st_size > 500
 

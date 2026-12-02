@@ -679,50 +679,82 @@ class AutoPosterApp(ctk.CTk):
                     plugin.ensure_logged_in(page, log)
                     failed_items = []
 
-                    for idx, item in enumerate(pending, start=1):
-                        if self.stop_event.is_set():
-                            log("⏹ Stopped by user.")
-                            break
+                    if hasattr(plugin, "post_batch"):
+                        def on_batch_result(item, live_url: str, status: str) -> None:
+                            nonlocal posted_count, failed_count
+                            if "FAIL" in status or not live_url:
+                                failed_count += 1
+                            else:
+                                posted_count += 1
+                            result = PostResult(
+                                site_key=plugin.info.key,
+                                tab_id=item.tab_id,
+                                tab_name=item.tab_name,
+                                title=item.title,
+                                live_url=live_url,
+                                status=status,
+                            )
+                            if not dry_run and live_url:
+                                try:
+                                    logger.append_result(result)
+                                except Exception as exc:
+                                    log(f"  [!] Sheet save failed: {exc}")
+                            self._emit("stats", (total_tabs, done_tabs, pending_count, posted_count, failed_count))
 
-                        log(f"[{idx}/{pending_count}] {item.title[:70]}")
-                        started = time.monotonic()
-                        try:
-                            live_url = plugin.post_one(page, item, dry_run=dry_run, log=log)
-                            elapsed = time.monotonic() - started
-                            status = "DRY_RUN" if dry_run else "POSTED"
-                            posted_count += 1
-                            log(f"  ✓ {status} in {elapsed:.1f}s -> {live_url}")
-                        except Exception as exc:
-                            elapsed = time.monotonic() - started
-                            live_url = ""
-                            status = f"FAILED: {exc}"
-                            failed_count += 1
-                            failed_items.append(item)
-                            log(f"  ✗ FAILED ({elapsed:.1f}s): {exc}")
-
-                        result = PostResult(
-                            site_key=plugin.info.key,
-                            tab_id=item.tab_id,
-                            tab_name=item.tab_name,
-                            title=item.title,
-                            live_url=live_url,
-                            status=status,
+                        plugin.post_batch(
+                            page=page,
+                            items=pending,
+                            dry_run=dry_run,
+                            delay=delay,
+                            stop_event=self.stop_event,
+                            log=log,
+                            on_result=on_batch_result,
                         )
-                        if not dry_run and live_url:
+                    else:
+                        for idx, item in enumerate(pending, start=1):
+                            if self.stop_event.is_set():
+                                log("⏹ Stopped by user.")
+                                break
+
+                            log(f"[{idx}/{pending_count}] {item.title[:70]}")
+                            started = time.monotonic()
                             try:
-                                logger.append_result(result)
-                                log("  ✓ URL saved to Sheet (IST)")
+                                live_url = plugin.post_one(page, item, dry_run=dry_run, log=log)
+                                elapsed = time.monotonic() - started
+                                status = "DRY_RUN" if dry_run else "POSTED"
+                                posted_count += 1
+                                log(f"  ✓ {status} in {elapsed:.1f}s -> {live_url}")
                             except Exception as exc:
-                                log(f"  [!] Sheet save failed: {exc}")
+                                elapsed = time.monotonic() - started
+                                live_url = ""
+                                status = f"FAILED: {exc}"
+                                failed_count += 1
+                                failed_items.append(item)
+                                log(f"  ✗ FAILED ({elapsed:.1f}s): {exc}")
 
-                        self._emit("stats", (total_tabs, done_tabs, pending_count, posted_count, failed_count))
+                            result = PostResult(
+                                site_key=plugin.info.key,
+                                tab_id=item.tab_id,
+                                tab_name=item.tab_name,
+                                title=item.title,
+                                live_url=live_url,
+                                status=status,
+                            )
+                            if not dry_run and live_url:
+                                try:
+                                    logger.append_result(result)
+                                    log("  ✓ URL saved to Sheet (IST)")
+                                except Exception as exc:
+                                    log(f"  [!] Sheet save failed: {exc}")
 
-                        if idx < pending_count and delay > 0 and not dry_run:
-                            log(f"  ⏳ Waiting {delay:.0f}s ...")
-                            for _ in range(int(delay * 2)):
-                                if self.stop_event.is_set():
-                                    break
-                                time.sleep(0.5)
+                            self._emit("stats", (total_tabs, done_tabs, pending_count, posted_count, failed_count))
+
+                            if idx < pending_count and delay > 0 and not dry_run:
+                                log(f"  ⏳ Waiting {delay:.0f}s ...")
+                                for _ in range(int(delay * 2)):
+                                    if self.stop_event.is_set():
+                                        break
+                                    time.sleep(0.5)
 
                     # Optional Auto-Retry Failed Tabs (only if user checked Auto-Retry Failed)
                     if auto_retry and failed_items and not self.stop_event.is_set() and not dry_run:

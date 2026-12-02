@@ -48,12 +48,16 @@ class SitePlugin(Protocol):
 
 def get_all_plugins() -> dict[str, SitePlugin]:
     """Return all registered site plugins keyed by `info.key`."""
+    from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
     from src.site_plugins.quizlet import QuizletPlugin
+    from src.site_plugins.stardewvalley import StardewValleyForumPlugin
 
     plugins: list[SitePlugin] = [
         OdooGettingStartedPlugin(),
         QuizletPlugin(),
+        GaSoccerForumPlugin(),
+        StardewValleyForumPlugin(),
     ]
     return {p.info.key: p for p in plugins}
 

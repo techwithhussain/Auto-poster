@@ -8,4 +8,5 @@ pytest>=8.3.0
 customtkinter>=5.2.2
 pillow>=10.0.0
 requests>=2.31.0
+fpdf2>=2.7.9
 

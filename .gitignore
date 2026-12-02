@@ -4,6 +4,7 @@ service_account.json
 .venv/
 sessions/
 screenshots/
+generated_pdfs/
 *.zip
 __pycache__/
 *.pyc
