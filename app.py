@@ -448,6 +448,22 @@ class AutoPosterApp(ctk.CTk):
                 elif kind == "done":
                     self._set_running_ui(False)
                     self._append_log(str(payload))
+                elif kind == "startup_lic":
+                    res = payload
+                    saved_key = load_saved_license_key(LICENSE_FILE)
+                    if res.valid:  # type: ignore[attr-defined]
+                        self.license_verified = True
+                        if saved_key:
+                            save_license_key(LICENSE_FILE, saved_key, res.user_name)  # type: ignore[attr-defined]
+                        self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")  # type: ignore[attr-defined]
+                        self._append_log(f"✓ License verified: {res.message}")  # type: ignore[attr-defined]
+                    else:
+                        if "unreachable" in res.message.lower() and self.license_verified:  # type: ignore[attr-defined]
+                            self._append_log("⚠️ Offline mode — using cached license.")
+                        else:
+                            self.license_verified = False
+                            clear_saved_license_key(LICENSE_FILE)
+                            self._show_license_dialog(initial_error=res.message)  # type: ignore[attr-defined]
         except queue.Empty:
             pass
         self.after(120, self._poll_queue)
@@ -480,38 +496,15 @@ class AutoPosterApp(ctk.CTk):
         else:
             self.sec_badge.configure(text="🔑 Verifying license...", text_color="#94a3b8")
 
-        startup_q: queue.Queue = queue.Queue()
-
         def _startup_worker() -> None:
             try:
                 res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
             except Exception as exc:
                 from src.license_manager import LicenseCheckResult
                 res = LicenseCheckResult(valid=False, message=f"Verification error: {exc}")
-            startup_q.put(res)
-
-        def _poll_startup() -> None:
-            try:
-                res = startup_q.get_nowait()
-            except queue.Empty:
-                self.after(80, _poll_startup)
-                return
-
-            if res.valid:
-                self.license_verified = True
-                save_license_key(LICENSE_FILE, saved_key, res.user_name)
-                self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
-                self._append_log(f"✓ License verified: {res.message}")
-            else:
-                if "unreachable" in res.message.lower() and self.license_verified:
-                    self._append_log("⚠️ Offline mode — using cached license.")
-                    return
-                self.license_verified = False
-                clear_saved_license_key(LICENSE_FILE)
-                self._show_license_dialog(initial_error=res.message)
+            self._emit("startup_lic", res)
 
         threading.Thread(target=_startup_worker, daemon=True).start()
-        self.after(80, _poll_startup)
 
     def _show_license_dialog(self, initial_error: str = "") -> None:
         self.withdraw()

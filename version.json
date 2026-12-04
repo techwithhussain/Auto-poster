@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Scribd, Goodreads, Monovell ProBoards, Multi-Site Blast, Find Sites (Serper), AI Auto-Detect, and Save button polish."
+  "notes": "Instant startup license cache, 12s network timeout, and thread-safe license polling."
 }
