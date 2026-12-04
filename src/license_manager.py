@@ -59,10 +59,28 @@ def load_saved_license_key(license_file: Path) -> str:
         return ""
 
 
-def save_license_key(license_file: Path, license_key: str) -> None:
-    """Persist license key locally."""
+def load_cached_license_info(license_file: Path) -> dict[str, str]:
+    """Read locally cached license metadata (license_key, user_name, machine_id)."""
+    if not license_file.exists():
+        return {}
+    try:
+        data = json.loads(license_file.read_text(encoding="utf-8"))
+        return {k: str(v).strip() for k, v in data.items()}
+    except Exception:
+        return {}
+
+
+def save_license_key(license_file: Path, license_key: str, user_name: str = "") -> None:
+    """Persist license key + machine binding locally for instant startup."""
     license_file.write_text(
-        json.dumps({"license_key": license_key.strip()}, indent=2),
+        json.dumps(
+            {
+                "license_key": license_key.strip(),
+                "user_name": user_name.strip(),
+                "machine_id": get_machine_id(),
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
 
@@ -102,6 +120,7 @@ def verify_license_online(
 
     try:
         client = gspread.service_account(filename=str(sa_path))
+        client.set_timeout(12)
         ws = client.open_by_key(target_sheet_id).sheet1
         rows = ws.get_all_values()
     except Exception as exc:

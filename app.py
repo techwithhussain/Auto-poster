@@ -39,6 +39,7 @@ from src.license_manager import (
     clear_saved_license_key,
     get_license_sheet_id,
     get_machine_id,
+    load_cached_license_info,
     load_saved_license_key,
     save_license_key,
     verify_license_online,
@@ -472,7 +473,13 @@ class AutoPosterApp(ctk.CTk):
             self._show_license_dialog(initial_error="")
             return
 
-        self.sec_badge.configure(text="🔑 Verifying license...", text_color="#94a3b8")
+        cached = load_cached_license_info(LICENSE_FILE)
+        if cached.get("user_name") and cached.get("machine_id") == get_machine_id():
+            self.license_verified = True
+            self.sec_badge.configure(text=f"🔑 Licensed: {cached['user_name']}", text_color="#4ade80")
+        else:
+            self.sec_badge.configure(text="🔑 Verifying license...", text_color="#94a3b8")
+
         startup_q: queue.Queue = queue.Queue()
 
         def _startup_worker() -> None:
@@ -492,9 +499,14 @@ class AutoPosterApp(ctk.CTk):
 
             if res.valid:
                 self.license_verified = True
+                save_license_key(LICENSE_FILE, saved_key, res.user_name)
                 self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
                 self._append_log(f"✓ License verified: {res.message}")
             else:
+                if "unreachable" in res.message.lower() and self.license_verified:
+                    self._append_log("⚠️ Offline mode — using cached license.")
+                    return
+                self.license_verified = False
                 clear_saved_license_key(LICENSE_FILE)
                 self._show_license_dialog(initial_error=res.message)
 
@@ -586,7 +598,7 @@ class AutoPosterApp(ctk.CTk):
 
                 act_btn.configure(state="normal", text="Activate License")
                 if res.valid:
-                    save_license_key(LICENSE_FILE, key)
+                    save_license_key(LICENSE_FILE, key, res.user_name)
                     self.license_verified = True
                     self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
                     self._append_log(f"✓ License activated: {res.message}")
