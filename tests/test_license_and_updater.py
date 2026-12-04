@@ -14,7 +14,14 @@ from src.license_manager import (
     save_license_key,
     verify_license_online,
 )
+from src.link_checker import check_single_url
+from src.notifier import play_done_sound
 from src.pdf_generator import create_pdf_from_post
+from src.recorder import RecordedStep, SiteRecipe, load_all_recipes, save_recipe, slugify_site_key
+from src.ai_form_finder import build_steps_from_detection, detect_form_with_gemini, heuristic_detect_form
+from src.indexer import check_url_indexed_serper, publish_telegraph_hub
+from src.multi_poster import QUIZLET_ACCOUNT_PROFILES, SiteBlastTarget, is_limit_error
+from src.site_finder import build_google_search_url, detect_platform_hint, search_google_serper
 from src.updater import apply_update_from_zip, get_local_version, parse_version
 
 
@@ -126,4 +133,206 @@ def test_create_pdf_from_post(tmp_path: Path):
     assert pdf_path.exists()
     assert pdf_path.suffix == ".pdf"
     assert pdf_path.stat().st_size > 500
+
+
+def test_site_recipe_save_and_load(tmp_path: Path):
+    recipe = SiteRecipe(
+        key=slugify_site_key("Test Forum"),
+        display_name="Test Forum",
+        post_url="https://example.com/new",
+        login_url="https://example.com/login",
+        steps=[
+            RecordedStep(action="fill_title", selector="input[name='title']", label="Title"),
+            RecordedStep(action="fill_content", selector="textarea[name='body']", label="Body"),
+            RecordedStep(action="click", selector="button[type='submit']", label="Post"),
+        ],
+    )
+    saved = save_recipe(tmp_path, recipe)
+    assert saved.exists()
+    loaded = load_all_recipes(tmp_path)
+    assert len(loaded) == 1
+    assert loaded[0].key == "custom_test_forum"
+    assert len(loaded[0].steps) == 3
+
+
+def test_check_single_url_live_and_dead():
+    ok_resp = MagicMock(status_code=200)
+    dead_resp = MagicMock(status_code=404)
+
+    with patch("src.link_checker.requests.head", return_value=ok_resp):
+        live, lbl = check_single_url("https://example.com/post")
+    assert live is True and "200" in lbl
+
+    with patch("src.link_checker.requests.head", return_value=dead_resp):
+        live2, lbl2 = check_single_url("https://example.com/missing")
+    assert live2 is False and "404" in lbl2
+
+    live3, lbl3 = check_single_url("not-a-url")
+    assert live3 is False and "INVALID" in lbl3
+
+
+def test_play_done_sound_no_crash():
+    with patch("winsound.Beep", return_value=None):
+        play_done_sound()
+
+
+def test_recorded_step_fallback_selectors():
+    step = RecordedStep(
+        action="fill_title",
+        selector="#title_id",
+        selectors=["input[name='title']", "#title_id", "input[placeholder='Title']"],
+    )
+    assert step.all_selectors() == ["#title_id", "input[name='title']", "input[placeholder='Title']"]
+
+
+def test_site_finder_url_and_platform_hints():
+    url = build_google_search_url("airline schedule", "Past Hour")
+    assert "tbs=qdr:h" in url
+    assert "q=airline+schedule" in url
+    assert detect_platform_hint("https://www.odoo.com/forum/help-1/ask") == "Odoo Forum"
+    assert detect_platform_hint("https://forums.stardewvalley.net/forums/game.8/post-thread") == "XenForo / Forum"
+    assert detect_platform_hint("https://gasoccerforum.com/thread/new/1") == "ProBoards / Forum"
+
+
+def test_serper_google_search_parsing(monkeypatch):
+    class _DummyResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "organic": [
+                    {
+                        "title": "Air India News",
+                        "link": "https://www.airindia.com/news",
+                        "date": "12 minutes ago",
+                    },
+                    {
+                        "title": "Seat Upgrade Study Guide",
+                        "link": "https://quizlet.com/study-guides/seat-upgrade",
+                        "date": "38 minutes ago",
+                    },
+                ]
+            }
+
+    captured = {}
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return _DummyResp()
+
+    monkeypatch.setattr("src.site_finder.requests.post", _fake_post)
+    sites = search_google_serper("seat upgrade", "test_key_123", "Past Hour", postable_only=True)
+    assert captured["url"] == "https://google.serper.dev/search"
+    assert captured["json"]["tbs"] == "qdr:h"
+    assert captured["headers"]["X-API-KEY"] == "test_key_123"
+    assert len(sites) == 1
+    assert sites[0].domain == "quizlet.com"
+    assert sites[0].is_postable is True
+    assert sites[0].date == "38 minutes ago"
+
+
+def test_multi_poster_quizlet_profiles_and_limit_detection():
+    assert len(QUIZLET_ACCOUNT_PROFILES) == 3
+    assert is_limit_error(RuntimeError("Daily limit reached for free account"))
+    assert not is_limit_error(RuntimeError("Timeout waiting for selector"))
+
+
+def test_ai_form_finder_heuristic_and_gemini(monkeypatch):
+    candidates = [
+        {
+            "idx": 0,
+            "tag": "input",
+            "type": "text",
+            "name": "subject",
+            "id": "subj",
+            "placeholder": "Enter Thread Title",
+            "label": "Subject",
+            "text": "",
+            "selectors": ["#subj", "input[name='subject']"],
+        },
+        {
+            "idx": 1,
+            "tag": "body",
+            "type": "richtext_iframe",
+            "name": "",
+            "id": "",
+            "placeholder": "",
+            "label": "WYSIWYG Editor Iframe",
+            "text": "",
+            "selectors": ["body"],
+        },
+        {
+            "idx": 2,
+            "tag": "input",
+            "type": "submit",
+            "name": "post",
+            "id": "submit_btn",
+            "placeholder": "",
+            "label": "",
+            "text": "Create Thread",
+            "selectors": ["#submit_btn", "input[type='submit'][value='Create Thread']"],
+        },
+    ]
+
+    det = heuristic_detect_form(candidates)
+    assert det["title_idx"] == 0
+    assert det["content_idx"] == 1
+    assert det["submit_idx"] == 2
+
+    class _DummyGemResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"title_idx": 0, "content_idx": 1, "file_idx": null, "submit_idx": 2, "notes": "Forum thread form"}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    monkeypatch.setattr("src.ai_form_finder.requests.post", lambda *a, **kw: _DummyGemResp())
+    g_det = detect_form_with_gemini(candidates, "fake_gem_key", "https://example.com/thread/new")
+    steps = build_steps_from_detection(candidates, g_det)
+    assert [s.action for s in steps] == ["fill_title", "fill_content", "click"]
+    assert steps[0].all_selectors() == ["#subj", "input[name='subject']"]
+
+
+def test_indexer_telegraph_and_serper_check(monkeypatch):
+    class _DummyResp:
+        def __init__(self, data):
+            self._data = data
+            self.status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    def _fake_post(url, **kwargs):
+        if "createAccount" in url:
+            return _DummyResp({"ok": True, "result": {"access_token": "tok_123"}})
+        if "createPage" in url:
+            return _DummyResp({"ok": True, "result": {"url": "https://telegra.ph/Test-Hub-01"}})
+        return _DummyResp({"organic": [{"link": "https://example.com/post/1"}]})
+
+    monkeypatch.setattr("src.indexer.requests.post", _fake_post)
+    assert check_url_indexed_serper("https://example.com/post/1", "serp_key") is True
+    hub_url = publish_telegraph_hub([("Sample Post", "https://example.com/post/1")])
+    assert hub_url == "https://telegra.ph/Test-Hub-01"
 

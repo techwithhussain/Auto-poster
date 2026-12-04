@@ -3,26 +3,34 @@
 from __future__ import annotations
 
 import os
+import random
+import re
 import time
 from typing import Callable
 
 from src.config import PostItem
+from src.notifier import play_alert_sound
 from src.site_plugins import SiteInfo
 
 
-class GaSoccerForumPlugin:
-    """Posts Google Doc tabs to gasoccerforum.com via Chrome CDP."""
+_FIRST_WORDS = ("Alex", "Ryan", "Sam", "Chris", "Jordan", "Liam", "Noah", "Dylan")
+_SECOND_WORDS = ("Miller", "Clark", "Brooks", "Hayes", "Reed", "Cole", "Ward", "Lane")
 
-    info = SiteInfo(
-        key="gasoccerforum",
-        display_name="GA Soccer Forum (ProBoards)",
-        login_url="https://gasoccerforum.com/",
-        chrome_profile_dir=r"C:\ChromeDebugGaSoccer",
-        default_delay=15.0,
-        notes="Click Login at top-right on gasoccerforum.com in Chrome before posting.",
-    )
 
-    NEW_THREAD_URL = "https://gasoccerforum.com/thread/new/1"
+def _two_words_no_space(text: str = "") -> str:
+    """Return 2 words joined without spaces (from text if available, else random)."""
+    words = [w for w in re.findall(r"[A-Za-z]+", text or "") if len(w) >= 2]
+    if len(words) >= 2:
+        return f"{words[0]}{words[1]}"[:100]
+    return f"{random.choice(_FIRST_WORDS)}{random.choice(_SECOND_WORDS)}"
+
+
+class ProBoardsForumPlugin:
+    """Reusable base plugin for ProBoards forums via Chrome CDP."""
+
+    info: SiteInfo
+    NEW_THREAD_URL: str
+    GUEST_MODE: bool = False
 
     def ensure_logged_in(self, page, log: Callable[[str], None]) -> None:
         """Verify ProBoards login; wait for user to log in manually if needed."""
@@ -30,11 +38,11 @@ class GaSoccerForumPlugin:
         time.sleep(2)
 
         if page.locator("input[name='subject']").first.is_visible():
-            log("✓ Logged in to GA Soccer Forum!")
+            log(f"✓ Logged in to {self.info.display_name}!")
             return
 
-        log("⚠️  Not logged in on gasoccerforum.com. Chrome mein top-right 'Login' se sign in karo (waiting 45s) ...")
-        page.goto("https://gasoccerforum.com/", wait_until="domcontentloaded", timeout=25000)
+        log(f"⚠️  Not logged in on {self.info.display_name}. Chrome mein top-right 'Login' se sign in karo (waiting 45s) ...")
+        page.goto(self.info.login_url, wait_until="domcontentloaded", timeout=25000)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             time.sleep(2)
@@ -47,9 +55,9 @@ class GaSoccerForumPlugin:
         page.goto(self.NEW_THREAD_URL, wait_until="domcontentloaded", timeout=25000)
         time.sleep(2)
         if not page.locator("input[name='subject']").first.is_visible():
-            raise RuntimeError("Not logged in to GA Soccer Forum — please log in inside Chrome first")
+            raise RuntimeError(f"Not logged in to {self.info.display_name} — please log in inside Chrome first")
 
-        log("✓ Logged in to GA Soccer Forum!")
+        log(f"✓ Logged in to {self.info.display_name}!")
 
     def post_one(
         self,
@@ -62,13 +70,28 @@ class GaSoccerForumPlugin:
         time.sleep(2)
 
         subject_input = page.locator("input[name='subject']").first
-        if not subject_input.is_visible():
+        guest_visible = False
+        try:
+            guest_visible = page.locator("input[name='created_by_guest_name']").first.is_visible()
+        except Exception:
+            pass
+        if not subject_input.is_visible() or (not self.GUEST_MODE and guest_visible):
             self.ensure_logged_in(page, log)
             page.goto(self.NEW_THREAD_URL, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
 
+        # Fill Guest Name if guest posting is enabled
+        if self.GUEST_MODE:
+            guest_input = page.locator("input[name='created_by_guest_name']").first
+            if guest_input.is_visible():
+                guest_name = _two_words_no_space()
+                guest_input.click()
+                guest_input.fill(guest_name)
+                time.sleep(0.2)
+                log(f"  Filled Guest Name: {guest_name}")
+
         # Fill Subject (ProBoards subject max length is 100 chars)
-        subject_text = item.title[:100]
+        subject_text = _two_words_no_space(item.title) if self.GUEST_MODE else item.title[:100]
         subject_input = page.locator("input[name='subject']").first
         subject_input.wait_for(state="visible", timeout=15000)
         subject_input.click()
@@ -87,7 +110,7 @@ class GaSoccerForumPlugin:
             msg_textarea.fill(item.description)
         else:
             # Fallback: Preview WYSIWYG iframe
-            iframe_loc = page.frame_locator("iframe.ui-wysiwyg-iframe").locator("body")
+            iframe_loc = page.frame_locator(".ui-wysiwyg iframe, iframe.ui-wysiwyg-iframe").first.locator("body")
             iframe_loc.click()
             iframe_loc.fill(item.description)
 
@@ -103,8 +126,18 @@ class GaSoccerForumPlugin:
         create_btn.click()
         log("  Clicked Create Thread — waiting for live URL ...")
 
-        deadline = time.monotonic() + 25.0
+        deadline = time.monotonic() + 45.0
+        captcha_notified = False
         while "/thread/new/" in page.url and time.monotonic() < deadline:
+            if not captcha_notified:
+                try:
+                    if page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='hcaptcha']").first.is_visible():
+                        captcha_notified = True
+                        deadline = max(deadline, time.monotonic() + 60.0)
+                        play_alert_sound()
+                        log("  ⚠️ CAPTCHA visible in Chrome — solve it there (waiting 60s) ...")
+                except Exception:
+                    pass
             time.sleep(0.5)
 
         if "/thread/new/" in page.url:
@@ -119,7 +152,22 @@ class GaSoccerForumPlugin:
                     raise
                 except Exception:
                     pass
-            raise RuntimeError("Stayed on /thread/new/1 — check forum validation or cooldown in Chrome")
+            raise RuntimeError("Stayed on /thread/new/ — check forum validation or cooldown in Chrome")
 
         return page.url
+
+
+class GaSoccerForumPlugin(ProBoardsForumPlugin):
+    """Posts Google Doc tabs to gasoccerforum.com via Chrome CDP."""
+
+    info = SiteInfo(
+        key="gasoccerforum",
+        display_name="GA Soccer Forum (ProBoards)",
+        login_url="https://gasoccerforum.com/",
+        chrome_profile_dir=r"C:\ChromeDebugGaSoccer",
+        default_delay=15.0,
+        notes="Click Login at top-right on gasoccerforum.com in Chrome before posting.",
+    )
+
+    NEW_THREAD_URL = "https://gasoccerforum.com/thread/new/1"
 

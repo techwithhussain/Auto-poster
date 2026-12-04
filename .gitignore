@@ -5,10 +5,15 @@ service_account.json
 sessions/
 screenshots/
 generated_pdfs/
+custom_sites/
 *.zip
 __pycache__/
 *.pyc
 .pytest_cache/
 .pytest_tmp/
 debug_screenshots/
+build/
+dist/
+dist_installer/
+*.spec
 

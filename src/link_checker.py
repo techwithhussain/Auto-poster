@@ -1,0 +1,101 @@
+"""Live URL health checker for verifying posted links in Google Sheets."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+import gspread
+import requests
+
+from src.config import extract_google_sheet_info
+
+HEADERS_HTTP = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    )
+}
+
+
+def check_single_url(url: str, timeout: float = 10.0) -> tuple[bool, str]:
+    """Return (is_live, status_label) for a single HTTP(S) URL."""
+    clean = url.strip()
+    if not clean.startswith(("http://", "https://")):
+        return False, "INVALID URL"
+
+    try:
+        resp = requests.head(clean, headers=HEADERS_HTTP, allow_redirects=True, timeout=timeout)
+        if resp.status_code in (403, 405, 429):
+            resp = requests.get(clean, headers=HEADERS_HTTP, allow_redirects=True, stream=True, timeout=timeout)
+            resp.close()
+        if 200 <= resp.status_code < 400:
+            return True, f"LIVE ({resp.status_code})"
+        return False, f"DEAD ({resp.status_code})"
+    except Exception as exc:
+        return False, f"ERROR ({type(exc).__name__})"
+
+
+def verify_sheet_links(
+    sheet_url_or_id: str,
+    sa_path: Path,
+    log: Callable[[str], None],
+    stop_event=None,
+) -> tuple[int, int]:
+    """Verify all Live URLs in Column F of the Google Sheet and write results to Column H."""
+    sheet_id, gid = extract_google_sheet_info(sheet_url_or_id)
+    client = gspread.service_account(filename=str(sa_path))
+    spreadsheet = client.open_by_key(sheet_id)
+    if gid is not None:
+        matched = [ws for ws in spreadsheet.worksheets() if ws.id == gid]
+        ws = matched[0] if matched else spreadsheet.sheet1
+    else:
+        ws = spreadsheet.sheet1
+
+    rows = ws.get_all_values()
+    if len(rows) <= 1:
+        log("ℹ️ Google Sheet has no posted URLs to verify.")
+        return 0, 0
+
+    # Ensure Column H header is "Link Check"
+    header = rows[0]
+    if len(header) < 8 or header[7].strip() != "Link Check":
+        ws.update_cell(1, 8, "Link Check")
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    now_str = datetime.now(ist).strftime("%Y-%m-%d %H:%M IST")
+
+    live_count = 0
+    dead_count = 0
+    total_urls = sum(1 for r in rows[1:] if len(r) >= 6 and r[5].strip().startswith("http"))
+    checked = 0
+
+    log(f"🔍 Verifying {total_urls} link(s) in Google Sheet ...")
+    for row_idx, row in enumerate(rows[1:], start=2):
+        if stop_event is not None and stop_event.is_set():
+            log("⏹ Link verification stopped by user.")
+            break
+        if len(row) < 6:
+            continue
+        url = row[5].strip()
+        if not url.startswith(("http://", "https://")):
+            continue
+
+        checked += 1
+        is_live, label = check_single_url(url)
+        if is_live:
+            live_count += 1
+            log(f"  ✓ [{checked}/{total_urls}] Row {row_idx}: {label} -> {url[:75]}")
+        else:
+            dead_count += 1
+            log(f"  ✗ [{checked}/{total_urls}] Row {row_idx}: {label} -> {url[:75]}")
+
+        try:
+            ws.update_cell(row_idx, 8, f"{label} ({now_str})")
+        except Exception as exc:
+            log(f"  [!] Could not update Row {row_idx} in Sheet: {exc}")
+
+    log(f"=== Link Check Complete: ✓ {live_count} LIVE, ✗ {dead_count} DEAD/ERROR ===")
+    return live_count, dead_count
+

@@ -46,18 +46,70 @@ class SitePlugin(Protocol):
         ...
 
 
+def _load_external_plugins(ext_dir) -> list[SitePlugin]:
+    """Load/override plugins dynamically from external `src/site_plugins/*.py` (for live updates)."""
+    import importlib.util
+    import inspect
+
+    loaded: list[SitePlugin] = []
+    if not ext_dir.exists():
+        return loaded
+    for py_file in sorted(ext_dir.glob("*.py")):
+        if py_file.name in ("__init__.py", "custom_recipe.py"):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(f"ext_plugin_{py_file.stem}", py_file)
+            if not spec or not spec.loader:
+                continue
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            for _name, obj in inspect.getmembers(mod, inspect.isclass):
+                if obj.__module__ == mod.__name__ and hasattr(obj, "info") and hasattr(obj, "post_one"):
+                    loaded.append(obj())
+        except Exception:
+            continue
+    return loaded
+
+
 def get_all_plugins() -> dict[str, SitePlugin]:
     """Return all registered site plugins keyed by `info.key`."""
+    import sys
+    from pathlib import Path
+
+    from src.recorder import load_all_recipes
+    from src.site_plugins.custom_recipe import RecordedSitePlugin
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
+    from src.site_plugins.goodreads import GoodreadsPlugin
+    from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
     from src.site_plugins.quizlet import QuizletPlugin
+    from src.site_plugins.scribd import ScribdPlugin
     from src.site_plugins.stardewvalley import StardewValleyForumPlugin
+    from src.site_plugins.ultimate_guitar import UltimateGuitarPlugin
 
-    plugins: list[SitePlugin] = [
-        OdooGettingStartedPlugin(),
-        QuizletPlugin(),
-        GaSoccerForumPlugin(),
-        StardewValleyForumPlugin(),
-    ]
-    return {p.info.key: p for p in plugins}
+    plugins_by_key: dict[str, SitePlugin] = {
+        p.info.key: p
+        for p in (
+            OdooGettingStartedPlugin(),
+            QuizletPlugin(),
+            GaSoccerForumPlugin(),
+            MonovellProboardsPlugin(),
+            GoodreadsPlugin(),
+            ScribdPlugin(),
+            StardewValleyForumPlugin(),
+            UltimateGuitarPlugin(),
+        )
+    }
+
+    app_root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent
+    if getattr(sys, "frozen", False):
+        for ext_p in _load_external_plugins(app_root / "src" / "site_plugins"):
+            plugins_by_key[ext_p.info.key] = ext_p
+
+    custom_dir = app_root / "custom_sites"
+    for recipe in load_all_recipes(custom_dir):
+        rec_p = RecordedSitePlugin(recipe)
+        plugins_by_key[rec_p.info.key] = rec_p
+
+    return plugins_by_key
 

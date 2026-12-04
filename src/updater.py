@@ -27,6 +27,8 @@ PROTECTED_PATHS = {
     ".git",
     "screenshots",
     "sessions",
+    "custom_sites",
+    "generated_pdfs",
 }
 
 
@@ -157,6 +159,9 @@ def apply_update_from_zip(root: Path, download_url: str) -> tuple[bool, str]:
 
 
 def restart_app() -> None:
-    """Restart the current Python GUI process cleanly."""
+    """Restart the current Python GUI process cleanly (dev or frozen .exe)."""
+    if getattr(sys, "frozen", False):
+        subprocess.Popen([sys.executable, *sys.argv[1:]])
+        os._exit(0)
     os.execl(sys.executable, sys.executable, *sys.argv)
 
