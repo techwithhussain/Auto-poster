@@ -468,17 +468,38 @@ class AutoPosterApp(ctk.CTk):
             return
 
         saved_key = load_saved_license_key(LICENSE_FILE)
-        if saved_key:
-            res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
+        if not saved_key:
+            self._show_license_dialog(initial_error="")
+            return
+
+        self.sec_badge.configure(text="🔑 Verifying license...", text_color="#94a3b8")
+        startup_q: queue.Queue = queue.Queue()
+
+        def _startup_worker() -> None:
+            try:
+                res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
+            except Exception as exc:
+                from src.license_manager import LicenseCheckResult
+                res = LicenseCheckResult(valid=False, message=f"Verification error: {exc}")
+            startup_q.put(res)
+
+        def _poll_startup() -> None:
+            try:
+                res = startup_q.get_nowait()
+            except queue.Empty:
+                self.after(80, _poll_startup)
+                return
+
             if res.valid:
                 self.license_verified = True
                 self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
                 self._append_log(f"✓ License verified: {res.message}")
-                return
-            clear_saved_license_key(LICENSE_FILE)
-            self._show_license_dialog(initial_error=res.message)
-        else:
-            self._show_license_dialog(initial_error="")
+            else:
+                clear_saved_license_key(LICENSE_FILE)
+                self._show_license_dialog(initial_error=res.message)
+
+        threading.Thread(target=_startup_worker, daemon=True).start()
+        self.after(80, _poll_startup)
 
     def _show_license_dialog(self, initial_error: str = "") -> None:
         self.withdraw()
