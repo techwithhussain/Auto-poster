@@ -22,6 +22,7 @@ from src.ai_form_finder import build_steps_from_detection, detect_form_with_gemi
 from src.indexer import check_url_indexed_serper, publish_telegraph_hub
 from src.multi_poster import QUIZLET_ACCOUNT_PROFILES, SiteBlastTarget, is_limit_error
 from src.site_finder import build_google_search_url, detect_platform_hint, search_google_serper
+from src.updater import apply_installer_update
 from src.updater import apply_update_from_zip, get_local_version, parse_version
 
 
@@ -335,4 +336,10 @@ def test_indexer_telegraph_and_serper_check(monkeypatch):
     assert check_url_indexed_serper("https://example.com/post/1", "serp_key") is True
     hub_url = publish_telegraph_hub([("Sample Post", "https://example.com/post/1")])
     assert hub_url == "https://telegra.ph/Test-Hub-01"
+
+
+def test_installer_update_blocks_untrusted_url(tmp_path):
+    ok, msg = apply_installer_update("https://evil.example.com/setup.exe", tmp_path)
+    assert ok is False
+    assert "untrusted" in msg.lower()
 

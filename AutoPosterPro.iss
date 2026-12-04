@@ -16,7 +16,8 @@ PrivilegesRequired=lowest
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Files]
-Source: "dist\AutoPoster Pro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\AutoPoster Pro\*"; DestDir: "{app}"; Excludes: ".env"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\AutoPoster Pro\.env"; DestDir: "{app}"; Flags: onlyifdoesntexist
 
 [Icons]
 Name: "{group}\AutoPoster Pro"; Filename: "{app}\AutoPoster Pro.exe"

@@ -58,7 +58,7 @@ from src.site_finder import (
     search_google_serper,
 )
 from src.site_plugins import get_all_plugins
-from src.updater import apply_update_from_zip, check_for_updates, get_local_version, restart_app
+from src.updater import apply_installer_update, apply_update_from_zip, check_for_updates, get_local_version, restart_app
 
 ENV_PATH = ROOT / ".env"
 SA_PATH = ROOT / "service_account.json"
@@ -631,7 +631,10 @@ class AutoPosterApp(ctk.CTk):
             status_lbl.configure(text="Downloading & installing update...")
 
             def run_upd() -> None:
-                ok, msg = apply_update_from_zip(ROOT, info.download_url)
+                if getattr(sys, "frozen", False) and getattr(info, "installer_url", ""):
+                    ok, msg = apply_installer_update(info.installer_url, ROOT)
+                else:
+                    ok, msg = apply_update_from_zip(ROOT, info.download_url)
 
                 def done_ui() -> None:
                     if ok:

@@ -40,6 +40,7 @@ class UpdateInfo:
     current_version: str
     latest_version: str
     download_url: str = ""
+    installer_url: str = ""
     notes: str = ""
     error: str = ""
 
@@ -88,6 +89,7 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
         data = resp.json()
         latest = str(data.get("version", current)).strip()
         download_url = str(data.get("download_url", "")).strip()
+        installer_url = str(data.get("installer_url", "")).strip()
         notes = str(data.get("notes", "")).strip()
         available = parse_version(latest) > parse_version(current)
         return UpdateInfo(
@@ -95,6 +97,7 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
             current_version=current,
             latest_version=latest,
             download_url=download_url,
+            installer_url=installer_url,
             notes=notes,
         )
     except Exception as exc:
@@ -156,6 +159,28 @@ def apply_update_from_zip(root: Path, download_url: str) -> tuple[bool, str]:
         return True, f"Updated {updated_count} items successfully! Please restart AutoPoster Pro."
     except Exception as exc:
         return False, f"Update failed: {exc}"
+
+
+def apply_installer_update(installer_url: str, root: Path) -> tuple[bool, str]:
+    """Download signed/trusted GitHub Release Setup.exe and launch silent upgrade."""
+    allowed_prefixes = (
+        "https://github.com/techwithhussain/",
+        "https://objects.githubusercontent.com/",
+    )
+    if not installer_url.startswith(allowed_prefixes):
+        return False, "Blocked untrusted installer URL."
+    try:
+        setup_path = Path(tempfile.gettempdir()) / "AutoPosterPro_Setup_Update.exe"
+        with requests.get(installer_url, stream=True, timeout=60, allow_redirects=True) as resp:
+            resp.raise_for_status()
+            with setup_path.open("wb") as fh:
+                for chunk in resp.iter_content(chunk_size=65536):
+                    if chunk:
+                        fh.write(chunk)
+        subprocess.Popen([str(setup_path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={root}"])
+        os._exit(0)
+    except Exception as exc:
+        return False, f"Installer update failed: {exc}"
 
 
 def restart_app() -> None:
