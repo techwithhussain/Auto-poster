@@ -112,6 +112,7 @@ class AutoPosterApp(ctk.CTk):
         self._check_security_status()
         self.after(120, self._poll_queue)
         self.after(200, self._enforce_license_on_startup)
+        self.after(30000, self._periodic_license_check)
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=1)
@@ -505,6 +506,22 @@ class AutoPosterApp(ctk.CTk):
             self._emit("startup_lic", res)
 
         threading.Thread(target=_startup_worker, daemon=True).start()
+
+    def _periodic_license_check(self) -> None:
+        """Re-check license every 30s so remote BLOCKED/Expiry takes effect on open apps."""
+        sheet_id = get_license_sheet_id()
+        saved_key = load_saved_license_key(LICENSE_FILE)
+        if sheet_id and saved_key and self.license_verified:
+            def _bg() -> None:
+                try:
+                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
+                except Exception:
+                    return
+                if not res.valid and "unreachable" not in res.message.lower():
+                    self._emit("startup_lic", res)
+
+            threading.Thread(target=_bg, daemon=True).start()
+        self.after(30000, self._periodic_license_check)
 
     def _show_license_dialog(self, initial_error: str = "") -> None:
         self.withdraw()
