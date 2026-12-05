@@ -194,7 +194,7 @@ def run_multi_site_blast(
                             log(f"  ✗ Could not switch Quizlet account: {exc}")
                             break
                     else:
-                        log("  ⚠️ All 3 Quizlet accounts reached daily limit — moving to next site.")
+                        log(f"  ⚠️ All {len(QUIZLET_ACCOUNT_PROFILES)} Quizlet accounts reached daily limit — moving to next site.")
                         break
 
                 log(f"  [{idx}/{len(pending)}] {item.title[:65]}")

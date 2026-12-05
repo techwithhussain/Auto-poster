@@ -68,6 +68,7 @@ class QuizletPlugin:
         except Exception:
             body_now = page.inner_text("body").lower()
             if "press & hold" in body_now or "confirm you are human" in body_now:
+                play_alert_sound()
                 log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
                 time.sleep(30)
                 page.reload(wait_until="domcontentloaded")
@@ -103,6 +104,7 @@ class QuizletPlugin:
                 except Exception:
                     body_now = page.inner_text("body").lower()
                     if "press & hold" in body_now or "confirm you are human" in body_now:
+                        play_alert_sound()
                         log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
                         time.sleep(30)
                         page.reload(wait_until="domcontentloaded")

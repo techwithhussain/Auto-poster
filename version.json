@@ -1,5 +1,5 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Quizlet 5-Account Auto-Rotation (every 10 posts / on limit) in both single-site Start Posting and Multi-Site Blast."
+  "notes": "5-Account Quizlet Auto-Rotation UI + loud Windows sound alerts for Captcha/Press & Hold, Errors, and Account Rotation."
 }

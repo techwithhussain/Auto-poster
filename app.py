@@ -51,7 +51,7 @@ from src.multi_poster import (
     launch_profile_chrome,
     run_multi_site_blast,
 )
-from src.notifier import play_done_sound
+from src.notifier import play_alert_sound, play_done_sound, play_error_sound
 from src.recorder import RECORDER_INIT_JS, RecordedStep, SiteRecipe, save_recipe, slugify_site_key
 from src.security import update_env_doc_and_sheet, verify_service_account
 from src.site_finder import (
@@ -424,6 +424,27 @@ class AutoPosterApp(ctk.CTk):
         self.log_box.insert("end", text + "\n")
         self.log_box.see("end")
         self.log_box.configure(state="disabled")
+        self._maybe_play_log_sound(text)
+
+    def _maybe_play_log_sound(self, text: str) -> None:
+        if not hasattr(self, "sound_var") or not self.sound_var.get():
+            return
+        low = text.lower()
+        stripped = text.strip()
+        if any(
+            tok in low
+            for tok in (
+                "bot challenge",
+                "press & hold",
+                "captcha",
+                "not logged in",
+                "rotating to",
+                "reached daily limit",
+            )
+        ):
+            play_alert_sound()
+        elif stripped.startswith(("✗", "🔒")) or "failed:" in low or "failed (" in low:
+            play_error_sound()
 
     def _clear_log(self) -> None:
         self.log_box.configure(state="normal")
@@ -1349,7 +1370,7 @@ class AutoPosterApp(ctk.CTk):
 
         dlg = ctk.CTkToplevel(self)
         dlg.title("Multi-Site Blast & Quizlet Auto-Rotation")
-        dlg.geometry("680x560")
+        dlg.geometry("720x560")
         dlg.transient(self)
         dlg.grab_set()
         if LOGO_ICO.exists():
@@ -1389,7 +1410,7 @@ class AutoPosterApp(ctk.CTk):
         rotate_var = ctk.BooleanVar(value=True)
         ctk.CTkCheckBox(
             q_box,
-            text="Auto-Rotate Quizlet Accounts (Account 1 -> 2 -> 3 every 10 posts / on limit)",
+            text=f"Auto-Rotate Quizlet Accounts (Account 1 -> {len(QUIZLET_ACCOUNT_PROFILES)} every 10 posts / on limit)",
             variable=rotate_var,
         ).pack(anchor="w", padx=10, pady=(8, 4))
 
@@ -1409,7 +1430,7 @@ class AutoPosterApp(ctk.CTk):
             ctk.CTkButton(
                 q_btns,
                 text=f"Login {label}",
-                width=110,
+                width=96,
                 fg_color="#334155",
                 command=lambda pd=prof_dir, pt=acc_port, lb=label: _launch_q_acc(pd, pt, lb),
             ).pack(side="left", padx=4)
