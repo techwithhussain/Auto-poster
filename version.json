@@ -1,5 +1,5 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "5-Account Quizlet Auto-Rotation UI + loud Windows sound alerts for Captcha/Press & Hold, Errors, and Account Rotation."
+  "notes": "Google Apps Script License API + Per-Site (Allowed Sites) Remote Plan Control."
 }

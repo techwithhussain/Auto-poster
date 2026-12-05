@@ -51,7 +51,7 @@ def test_verify_license_active_binds_machine(tmp_path: Path):
     client.open_by_key.return_value.sheet1 = ws
 
     with patch("src.license_manager.gspread.service_account", return_value=client):
-        res = verify_license_online("KEY-ABC", sa, sheet_id="SHEET123", machine_id="PC-001")
+        res = verify_license_online("KEY-ABC", sa, sheet_id="SHEET123", machine_id="PC-001", api_url="")
 
     assert res.valid is True
     assert res.user_name == "Sahil"
@@ -73,10 +73,10 @@ def test_verify_license_blocked_and_wrong_machine(tmp_path: Path):
     client.open_by_key.return_value.sheet1 = ws
 
     with patch("src.license_manager.gspread.service_account", return_value=client):
-        r1 = verify_license_online("KEY-BLK", sa, sheet_id="S", machine_id="PC-001")
-        r2 = verify_license_online("KEY-EXP", sa, sheet_id="S", machine_id="PC-001")
-        r3 = verify_license_online("KEY-MCH", sa, sheet_id="S", machine_id="PC-001")
-        r4 = verify_license_online("UNKNOWN", sa, sheet_id="S", machine_id="PC-001")
+        r1 = verify_license_online("KEY-BLK", sa, sheet_id="S", machine_id="PC-001", api_url="")
+        r2 = verify_license_online("KEY-EXP", sa, sheet_id="S", machine_id="PC-001", api_url="")
+        r3 = verify_license_online("KEY-MCH", sa, sheet_id="S", machine_id="PC-001", api_url="")
+        r4 = verify_license_online("UNKNOWN", sa, sheet_id="S", machine_id="PC-001", api_url="")
 
     assert r1.valid is False and "BLOCKED" in r1.message
     assert r2.valid is False and "expired" in r2.message.lower()
@@ -352,4 +352,36 @@ def test_installer_update_blocks_untrusted_url(tmp_path):
     ok, msg = apply_installer_update("https://evil.example.com/setup.exe", tmp_path)
     assert ok is False
     assert "untrusted" in msg.lower()
+
+
+def test_allowed_sites_parsing_and_apps_script_api(tmp_path, monkeypatch):
+    from src.license_manager import is_all_sites_allowed, is_site_allowed, parse_allowed_sites
+
+    assert parse_allowed_sites("") == ("ALL",)
+    assert parse_allowed_sites("ALL") == ("ALL",)
+    assert parse_allowed_sites("quizlet, Goodreads") == ("quizlet", "goodreads")
+    assert is_all_sites_allowed(("ALL",)) is True
+    assert is_all_sites_allowed(("quizlet",)) is False
+    assert is_site_allowed(("quizlet",), "quizlet") is True
+    assert is_site_allowed(("quizlet",), "goodreads") is False
+
+    fake_resp = MagicMock()
+    fake_resp.json.return_value = {
+        "valid": True,
+        "message": "Active (Sahil)",
+        "user_name": "Sahil",
+        "expires_at": "2026-12-31",
+        "allowed_sites": ["quizlet"],
+    }
+    monkeypatch.setattr("src.license_manager.requests.post", lambda *a, **kw: fake_resp)
+    res = verify_license_online(
+        "SAHIL-2026",
+        tmp_path / "missing_sa.json",
+        machine_id="MACH123",
+        api_url="https://script.google.com/macros/s/test/exec",
+    )
+    assert res.valid is True
+    assert res.allowed_sites == ("quizlet",)
+    assert is_site_allowed(res.allowed_sites, "quizlet") is True
+    assert is_site_allowed(res.allowed_sites, "scribd") is False
 

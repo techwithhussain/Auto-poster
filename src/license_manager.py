@@ -1,4 +1,4 @@
-"""License Manager with Google Sheets remote kill-switch and machine-ID binding."""
+"""License Manager with Google Apps Script API / Google Sheets remote kill-switch, Machine-ID & Per-Site lock."""
 
 from __future__ import annotations
 
@@ -12,30 +12,76 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import gspread
+import requests
 
 from src.config import extract_google_sheet_info
 
 # Set your Master Admin License Sheet ID here (or via LICENSE_SHEET_ID in .env).
-# When empty, the app runs in local Dev Mode without blocking startup.
+# When empty (and LICENSE_API_URL is empty), the app runs in local Dev Mode.
 DEFAULT_LICENSE_SHEET_ID = "1qg8H_xlNsScctbJJ8BtAif5YkL483yTlemQErZfQdy4"
 
-LICENSE_HEADERS = ["License Key", "User Name", "Status", "Machine ID", "Expiry Date", "Notes"]
+# Optional Google Apps Script Web App URL (hides the Master Sheet from client PCs).
+# Can also be set via LICENSE_API_URL in .env.
+DEFAULT_LICENSE_API_URL = (
+    "https://script.google.com/macros/s/AKfycbxCTyDIN3KkV7wKx3EyCbpVrrrPVdu2qb_Az-js7Ak40gnKjrTncBRqxbPbugN3czh-_g/exec"
+)
+DEFAULT_LICENSE_API_SECRET = "AUTOPOSTER_PRO_2026_SECRET"
+
+LICENSE_HEADERS = ["License Key", "User Name", "Status", "Machine ID", "Expiry Date", "Notes", "Allowed Sites"]
+
+
+def parse_allowed_sites(raw: str | list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
+    """Normalize Allowed Sites cell/payload into a tuple of lowercase site keys or ('ALL',)."""
+    if raw is None:
+        return ("ALL",)
+    if isinstance(raw, (list, tuple)):
+        parts = [str(x).strip().lower() for x in raw if str(x).strip()]
+    else:
+        txt = str(raw).strip()
+        if not txt or txt.upper() == "ALL" or txt == "*":
+            return ("ALL",)
+        parts = [p.strip().lower() for p in txt.split(",") if p.strip()]
+    if not parts or any(p in ("all", "*") for p in parts):
+        return ("ALL",)
+    return tuple(dict.fromkeys(parts))
+
+
+def is_all_sites_allowed(allowed_sites: tuple[str, ...] | list[str] | None) -> bool:
+    """Return True if the license grants access to all sites and custom site tools."""
+    if not allowed_sites:
+        return True
+    return any(str(s).strip().upper() in ("ALL", "*") for s in allowed_sites)
+
+
+def is_site_allowed(allowed_sites: tuple[str, ...] | list[str] | None, site_key: str) -> bool:
+    """Return True if `site_key` is permitted by `allowed_sites`."""
+    if is_all_sites_allowed(allowed_sites):
+        return True
+    key_low = site_key.strip().lower()
+    return key_low in {str(s).strip().lower() for s in (allowed_sites or ())}
 
 
 @dataclass(frozen=True)
 class LicenseCheckResult:
-    """Result of validating a license key against the Master Admin Sheet."""
+    """Result of validating a license key against the License API or Master Admin Sheet."""
 
     valid: bool
     message: str
     user_name: str = ""
     expires_at: str = ""
+    allowed_sites: tuple[str, ...] = ("ALL",)
 
 
 def get_machine_id() -> str:
     """Return a stable, hashed hardware identifier for this Windows PC."""
     raw = f"{platform.node()}-{uuid.getnode()}-{platform.machine()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16].upper()
+
+
+def get_license_api_url() -> str:
+    """Return configured Apps Script License API URL (empty if not configured)."""
+    env_val = os.getenv("LICENSE_API_URL", "").strip()
+    return env_val or DEFAULT_LICENSE_API_URL.strip()
 
 
 def get_license_sheet_id() -> str:
@@ -59,25 +105,37 @@ def load_saved_license_key(license_file: Path) -> str:
         return ""
 
 
-def load_cached_license_info(license_file: Path) -> dict[str, str]:
-    """Read locally cached license metadata (license_key, user_name, machine_id)."""
+def load_cached_license_info(license_file: Path) -> dict[str, object]:
+    """Read locally cached license metadata (license_key, user_name, machine_id, allowed_sites)."""
     if not license_file.exists():
         return {}
     try:
         data = json.loads(license_file.read_text(encoding="utf-8"))
-        return {k: str(v).strip() for k, v in data.items()}
+        out: dict[str, object] = {}
+        for k, v in data.items():
+            if k == "allowed_sites":
+                out[k] = parse_allowed_sites(v)
+            else:
+                out[k] = str(v).strip()
+        return out
     except Exception:
         return {}
 
 
-def save_license_key(license_file: Path, license_key: str, user_name: str = "") -> None:
-    """Persist license key + machine binding locally for instant startup."""
+def save_license_key(
+    license_file: Path,
+    license_key: str,
+    user_name: str = "",
+    allowed_sites: tuple[str, ...] | list[str] = ("ALL",),
+) -> None:
+    """Persist license key + machine binding + allowed sites locally for instant startup."""
     license_file.write_text(
         json.dumps(
             {
                 "license_key": license_key.strip(),
                 "user_name": user_name.strip(),
                 "machine_id": get_machine_id(),
+                "allowed_sites": list(parse_allowed_sites(allowed_sites)),
             },
             indent=2,
         ),
@@ -91,23 +149,48 @@ def clear_saved_license_key(license_file: Path) -> None:
         license_file.unlink()
 
 
+def _verify_via_apps_script(api_url: str, key_clean: str, current_machine: str) -> LicenseCheckResult:
+    secret = os.getenv("LICENSE_API_SECRET", "").strip() or DEFAULT_LICENSE_API_SECRET
+    try:
+        resp = requests.post(
+            api_url,
+            json={
+                "secret": secret,
+                "license_key": key_clean,
+                "machine_id": current_machine,
+            },
+            timeout=12,
+        )
+        data = resp.json()
+    except Exception as exc:
+        return LicenseCheckResult(valid=False, message=f"License server unreachable: {exc}")
+
+    return LicenseCheckResult(
+        valid=bool(data.get("valid", False)),
+        message=str(data.get("message", "Unknown license response")),
+        user_name=str(data.get("user_name", "")),
+        expires_at=str(data.get("expires_at", "")),
+        allowed_sites=parse_allowed_sites(data.get("allowed_sites")),
+    )
+
+
 def verify_license_online(
     license_key: str,
     sa_path: Path,
     sheet_id: str | None = None,
     machine_id: str | None = None,
+    api_url: str | None = None,
 ) -> LicenseCheckResult:
-    """Validate `license_key` against the Master Admin Google Sheet.
-
-    Checks:
-      - Key exists
-      - Status == ACTIVE (anything else like BLOCKED/SUSPENDED denies access)
-      - Expiry Date (YYYY-MM-DD) is not in the past (IST)
-      - Machine ID matches (or binds current Machine ID if blank)
-    """
+    """Validate `license_key` against the Apps Script API (if configured) or Master Admin Google Sheet."""
     key_clean = license_key.strip()
     if not key_clean:
         return LicenseCheckResult(valid=False, message="Please enter a License Key.")
+
+    current_machine = machine_id or get_machine_id()
+
+    target_api_url = api_url if api_url is not None else get_license_api_url()
+    if target_api_url:
+        return _verify_via_apps_script(target_api_url, key_clean, current_machine)
 
     target_sheet_id = sheet_id if sheet_id is not None else get_license_sheet_id()
     if not target_sheet_id:
@@ -115,8 +198,6 @@ def verify_license_online(
 
     if not sa_path.exists():
         return LicenseCheckResult(valid=False, message="Missing service_account.json — cannot verify license.")
-
-    current_machine = machine_id or get_machine_id()
 
     try:
         client = gspread.service_account(filename=str(sa_path))
@@ -141,6 +222,8 @@ def verify_license_online(
         status = row[2].strip().upper() if len(row) > 2 else ""
         bound_machine = row[3].strip().upper() if len(row) > 3 else ""
         expiry_str = row[4].strip() if len(row) > 4 else ""
+        allowed_raw = row[6].strip() if len(row) > 6 else ""
+        allowed_sites = parse_allowed_sites(allowed_raw)
 
         if status != "ACTIVE":
             return LicenseCheckResult(
@@ -182,7 +265,7 @@ def verify_license_online(
             message=f"Active ({user_name})",
             user_name=user_name,
             expires_at=expiry_str,
+            allowed_sites=allowed_sites,
         )
 
     return LicenseCheckResult(valid=False, message="Invalid License Key.")
-

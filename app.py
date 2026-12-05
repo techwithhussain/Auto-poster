@@ -37,10 +37,14 @@ from src.google_sheets_writer import SheetLogger
 from src.indexer import boost_custom_urls, run_sheet_index_boost
 from src.license_manager import (
     clear_saved_license_key,
+    get_license_api_url,
     get_license_sheet_id,
     get_machine_id,
+    is_all_sites_allowed,
+    is_site_allowed,
     load_cached_license_info,
     load_saved_license_key,
+    parse_allowed_sites,
     save_license_key,
     verify_license_online,
 )
@@ -107,6 +111,7 @@ class AutoPosterApp(ctk.CTk):
         self.stop_event = threading.Event()
         self.worker_thread: threading.Thread | None = None
         self.license_verified = False
+        self.allowed_sites: tuple[str, ...] = ("ALL",)
 
         self._build_ui()
         self._check_security_status()
@@ -192,32 +197,35 @@ class AutoPosterApp(ctk.CTk):
         )
         self.site_menu.pack(side="left", padx=(0, 8))
 
-        ctk.CTkButton(
+        self.del_custom_btn = ctk.CTkButton(
             site_row,
             text="Delete Custom",
             width=105,
             fg_color="#475569",
             hover_color="#991b1b",
             command=self._delete_custom_site,
-        ).pack(side="left", padx=(0, 8))
+        )
+        self.del_custom_btn.pack(side="left", padx=(0, 8))
 
-        ctk.CTkButton(
+        self.find_sites_btn = ctk.CTkButton(
             site_row,
             text="Find Sites (1h)",
             width=110,
             fg_color="#0284c7",
             hover_color="#0369a1",
             command=self._open_find_sites_dialog,
-        ).pack(side="left")
+        )
+        self.find_sites_btn.pack(side="left")
 
-        ctk.CTkButton(
+        self.teach_btn = ctk.CTkButton(
             cfg,
             text="+ Teach Website",
             width=125,
             fg_color="#7c3aed",
             hover_color="#6d28d9",
             command=self._open_teach_dialog,
-        ).grid(row=0, column=2, padx=(6, 16), pady=(14, 6))
+        )
+        self.teach_btn.grid(row=0, column=2, padx=(6, 16), pady=(14, 6))
 
         # Google Doc URL / ID
         ctk.CTkLabel(cfg, text="Google Doc URL / ID:", font=ctk.CTkFont(weight="bold")).grid(
@@ -475,9 +483,10 @@ class AutoPosterApp(ctk.CTk):
                     saved_key = load_saved_license_key(LICENSE_FILE)
                     if res.valid:  # type: ignore[attr-defined]
                         self.license_verified = True
+                        self.allowed_sites = parse_allowed_sites(getattr(res, "allowed_sites", ("ALL",)))
                         if saved_key:
-                            save_license_key(LICENSE_FILE, saved_key, res.user_name)  # type: ignore[attr-defined]
-                        self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")  # type: ignore[attr-defined]
+                            save_license_key(LICENSE_FILE, saved_key, res.user_name, self.allowed_sites)  # type: ignore[attr-defined]
+                        self._apply_allowed_sites_ui(res.user_name)  # type: ignore[attr-defined]
                         self._append_log(f"✓ License verified: {res.message}")  # type: ignore[attr-defined]
                     else:
                         if "unreachable" in res.message.lower() and self.license_verified:  # type: ignore[attr-defined]
@@ -499,11 +508,35 @@ class AutoPosterApp(ctk.CTk):
         self.stop_btn.configure(state="normal" if running else "disabled")
 
     # ── License & Updater ──
+    def _apply_allowed_sites_ui(self, user_name: str = "") -> None:
+        all_ok = is_all_sites_allowed(self.allowed_sites)
+        if user_name:
+            plan_tag = "" if all_ok else f" ({', '.join(self.allowed_sites)})"
+            self.sec_badge.configure(text=f"🔑 Licensed: {user_name}{plan_tag}", text_color="#4ade80")
+
+        allowed_names = [
+            p.info.display_name
+            for p in self.plugins.values()
+            if is_site_allowed(self.allowed_sites, p.info.key)
+        ]
+        if allowed_names:
+            self.site_menu.configure(values=allowed_names)
+            if self.site_var.get() not in allowed_names:
+                self.site_var.set(allowed_names[0])
+                self._on_site_changed(allowed_names[0])
+
+        custom_state = "normal" if all_ok else "disabled"
+        self.del_custom_btn.configure(state=custom_state)
+        self.find_sites_btn.configure(state=custom_state)
+        self.teach_btn.configure(state=custom_state)
+
     def _enforce_license_on_startup(self) -> None:
         sheet_id = get_license_sheet_id()
-        if not sheet_id:
+        api_url = get_license_api_url()
+        if not sheet_id and not api_url:
             self.license_verified = True
-            self._append_log("🔑 License Mode: Dev Mode (Set LICENSE_SHEET_ID in .env to enable License Lock)")
+            self.allowed_sites = ("ALL",)
+            self._append_log("🔑 License Mode: Dev Mode (Set LICENSE_SHEET_ID or LICENSE_API_URL in .env)")
             return
 
         saved_key = load_saved_license_key(LICENSE_FILE)
@@ -514,13 +547,14 @@ class AutoPosterApp(ctk.CTk):
         cached = load_cached_license_info(LICENSE_FILE)
         if cached.get("user_name") and cached.get("machine_id") == get_machine_id():
             self.license_verified = True
-            self.sec_badge.configure(text=f"🔑 Licensed: {cached['user_name']}", text_color="#4ade80")
+            self.allowed_sites = parse_allowed_sites(cached.get("allowed_sites"))  # type: ignore[arg-type]
+            self._apply_allowed_sites_ui(str(cached["user_name"]))
         else:
             self.sec_badge.configure(text="🔑 Verifying license...", text_color="#94a3b8")
 
         def _startup_worker() -> None:
             try:
-                res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
+                res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id, api_url=api_url)
             except Exception as exc:
                 from src.license_manager import LicenseCheckResult
                 res = LicenseCheckResult(valid=False, message=f"Verification error: {exc}")
@@ -529,16 +563,19 @@ class AutoPosterApp(ctk.CTk):
         threading.Thread(target=_startup_worker, daemon=True).start()
 
     def _periodic_license_check(self) -> None:
-        """Re-check license every 30s so remote BLOCKED/Expiry takes effect on open apps."""
+        """Re-check license every 30s so remote BLOCKED/Expiry/Plan changes take effect on open apps."""
         sheet_id = get_license_sheet_id()
+        api_url = get_license_api_url()
         saved_key = load_saved_license_key(LICENSE_FILE)
-        if sheet_id and saved_key and self.license_verified:
+        if (sheet_id or api_url) and saved_key and self.license_verified:
             def _bg() -> None:
                 try:
-                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id)
+                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_id, api_url=api_url)
                 except Exception:
                     return
                 if not res.valid and "unreachable" not in res.message.lower():
+                    self._emit("startup_lic", res)
+                elif res.valid and res.allowed_sites != self.allowed_sites:
                     self._emit("startup_lic", res)
 
             threading.Thread(target=_bg, daemon=True).start()
@@ -629,9 +666,10 @@ class AutoPosterApp(ctk.CTk):
 
                 act_btn.configure(state="normal", text="Activate License")
                 if res.valid:
-                    save_license_key(LICENSE_FILE, key, res.user_name)
+                    self.allowed_sites = parse_allowed_sites(res.allowed_sites)
+                    save_license_key(LICENSE_FILE, key, res.user_name, self.allowed_sites)
                     self.license_verified = True
-                    self.sec_badge.configure(text=f"🔑 Licensed: {res.user_name}", text_color="#4ade80")
+                    self._apply_allowed_sites_ui(res.user_name)
                     self._append_log(f"✓ License activated: {res.message}")
                     dlg.destroy()
                     self.deiconify()
@@ -718,16 +756,23 @@ class AutoPosterApp(ctk.CTk):
     def _reload_plugins(self, select_display_name: str | None = None) -> None:
         self.plugins = get_all_plugins()
         self.plugin_names = {p.info.display_name: key for key, p in self.plugins.items()}
-        display_names = list(self.plugin_names.keys())
+        display_names = [
+            p.info.display_name
+            for p in self.plugins.values()
+            if is_site_allowed(self.allowed_sites, p.info.key)
+        ]
         self.site_menu.configure(values=display_names)
-        if select_display_name and select_display_name in self.plugin_names:
+        if select_display_name and select_display_name in display_names:
             self.site_var.set(select_display_name)
             self._on_site_changed(select_display_name)
-        elif display_names and self.site_var.get() not in self.plugin_names:
+        elif display_names and self.site_var.get() not in display_names:
             self.site_var.set(display_names[0])
             self._on_site_changed(display_names[0])
 
     def _delete_custom_site(self) -> None:
+        if not is_all_sites_allowed(self.allowed_sites):
+            self._append_log("🔒 Custom website tools require the All-Sites Plan.")
+            return
         plugin = self._current_plugin()
         if not plugin.info.key.startswith("custom_"):
             self._append_log("ℹ️ Built-in websites cannot be deleted (only Recorded custom websites).")
@@ -739,6 +784,9 @@ class AutoPosterApp(ctk.CTk):
         self._append_log(f"🗑️ Deleted custom website: {plugin.info.display_name}")
 
     def _open_teach_dialog(self, initial_name: str = "", initial_url: str = "") -> None:
+        if not is_all_sites_allowed(self.allowed_sites):
+            self._append_log("🔒 + Teach Website requires the All-Sites Plan.")
+            return
         dlg = ctk.CTkToplevel(self)
         dlg.title("Teach New Website (Record Mode)")
         dlg.geometry("680x560")
@@ -1113,6 +1161,9 @@ class AutoPosterApp(ctk.CTk):
         )
 
     def _open_find_sites_dialog(self) -> None:
+        if not is_all_sites_allowed(self.allowed_sites):
+            self._append_log("🔒 Find Sites requires the All-Sites Plan.")
+            return
         dlg = ctk.CTkToplevel(self)
         dlg.title("Find Active Websites (Google Search via Serper.dev)")
         dlg.geometry("780x590")
@@ -1390,6 +1441,8 @@ class AutoPosterApp(ctk.CTk):
 
         site_rows: list[tuple[ctk.BooleanVar, ctk.StringVar, object]] = []
         for plugin in self.plugins.values():
+            if not is_site_allowed(self.allowed_sites, plugin.info.key):
+                continue
             row = ctk.CTkFrame(sites_frame)
             row.pack(fill="x", padx=4, pady=3)
             row.grid_columnconfigure(0, weight=1)
@@ -1500,12 +1553,20 @@ class AutoPosterApp(ctk.CTk):
             try:
                 log = lambda m: self._emit("log", m)
                 sheet_lic = get_license_sheet_id()
-                if sheet_lic:
+                api_url = get_license_api_url()
+                if sheet_lic or api_url:
                     saved_key = load_saved_license_key(LICENSE_FILE)
-                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_lic)
+                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_lic, api_url=api_url)
                     if not res.valid:
                         self._emit("done", f"🔒 License Blocked/Invalid: {res.message}")
                         return
+                    for tgt in targets:
+                        if not is_site_allowed(res.allowed_sites, tgt.plugin.info.key):
+                            self._emit(
+                                "done",
+                                f"🔒 Plan Restricted: '{tgt.plugin.info.display_name}' is not included in your license.",
+                            )
+                            return
 
                 names = ", ".join(t.plugin.info.display_name for t in targets)
                 log(f"=== Multi-Site Blast ({'DRY-RUN' if dry_run else 'LIVE'}): {names} ===")
@@ -1721,13 +1782,20 @@ class AutoPosterApp(ctk.CTk):
             try:
                 log = lambda m: self._emit("log", m)
 
-                # Live remote kill-switch check before starting
+                # Live remote kill-switch & plan check before starting
                 sheet_lic = get_license_sheet_id()
-                if sheet_lic:
+                api_url = get_license_api_url()
+                if sheet_lic or api_url:
                     saved_key = load_saved_license_key(LICENSE_FILE)
-                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_lic)
+                    res = verify_license_online(saved_key, SA_PATH, sheet_id=sheet_lic, api_url=api_url)
                     if not res.valid:
                         self._emit("done", f"🔒 License Blocked/Invalid: {res.message}")
+                        return
+                    if not is_site_allowed(res.allowed_sites, plugin.info.key):
+                        self._emit(
+                            "done",
+                            f"🔒 Plan Restricted: '{plugin.info.display_name}' is not included in your license.",
+                        )
                         return
 
                 log(f"=== Starting {plugin.info.display_name} ({'DRY-RUN' if dry_run else 'LIVE'}) ===")
