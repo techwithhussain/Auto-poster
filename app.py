@@ -1733,6 +1733,27 @@ class AutoPosterApp(ctk.CTk):
                     self._emit("done", "✓ All done! Nothing pending to post.")
                     return
 
+                if plugin.info.key == "quizlet" and not dry_run and pending_count > 10:
+                    log("🔄 Quizlet Multi-Account Auto-Rotation enabled (10 posts per account)")
+                    posted_count, failed_count = run_multi_site_blast(
+                        targets=[SiteBlastTarget(plugin=plugin, max_posts=0)],
+                        items=items,
+                        logger=logger,
+                        chrome_exe=find_chrome_exe(),
+                        base_port=port,
+                        delay=delay,
+                        dry_run=False,
+                        rotate_quizlet=True,
+                        quizlet_per_account=10,
+                        stop_event=self.stop_event,
+                        log=log,
+                        on_stats=lambda tot, dn, pend, pst, fld: self._emit("stats", (tot, dn, pend, pst, fld)),
+                    )
+                    if sound_on:
+                        play_done_sound()
+                    self._emit("done", f"=== Finished: ✓ {posted_count} posted, ✗ {failed_count} failed ===")
+                    return
+
                 from playwright.sync_api import sync_playwright
 
                 with sync_playwright() as p:

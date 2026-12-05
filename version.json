@@ -1,5 +1,5 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Instant GitHub API update checks (no 5-min CDN delay) + 30s live remote license enforcement."
+  "notes": "Quizlet 5-Account Auto-Rotation (every 10 posts / on limit) in both single-site Start Posting and Multi-Site Blast."
 }

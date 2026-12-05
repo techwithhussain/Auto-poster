@@ -6,6 +6,7 @@ import time
 from typing import Callable
 
 from src.config import PostItem
+from src.notifier import play_alert_sound
 from src.site_plugins import SiteInfo
 
 
@@ -27,6 +28,14 @@ class QuizletPlugin:
         page.goto("https://quizlet.com/latest", wait_until="domcontentloaded", timeout=20000)
         time.sleep(1.5)
         if "login" in page.url.lower() or "sign-in" in page.url.lower():
+            play_alert_sound()
+            log("⚠️  Not logged in to Quizlet — please log in inside Chrome (waiting 45s) ...")
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                time.sleep(2)
+                if "login" not in page.url.lower() and "sign-in" not in page.url.lower():
+                    break
+        if "login" in page.url.lower() or "sign-in" in page.url.lower():
             raise RuntimeError("Not logged in to Quizlet — please log in inside Chrome first")
         log("✓ Logged in to Quizlet!")
 
@@ -44,7 +53,11 @@ class QuizletPlugin:
             raise RuntimeError("Not logged in — log in to Quizlet in Chrome first")
 
         page_text = page.inner_text("body")
-        if "press & hold" in page_text.lower() or "confirm you are human" in page_text.lower():
+        low_body = page_text.lower()
+        if any(tok in low_body for tok in ("study guide limit", "reached your limit", "upgrade to quizlet plus", "monthly limit", "daily limit")):
+            raise RuntimeError("Quizlet limit reached on this account")
+        if "press & hold" in low_body or "confirm you are human" in low_body:
+            play_alert_sound()
             log("  ⚠️  BOT CHALLENGE detected! Go to Chrome and Press & Hold (waiting 30s) ...")
             time.sleep(30)
             page.reload(wait_until="domcontentloaded")
@@ -111,14 +124,21 @@ class QuizletPlugin:
             while time.monotonic() < deadline:
                 time.sleep(2)
                 current_url = page.url
+                if "/upgrade" in current_url.lower() or "/plus" in current_url.lower():
+                    raise RuntimeError("Quizlet limit reached — redirected to upgrade")
                 if "study-guide" in current_url and "upload" not in current_url:
                     study_guide_url = current_url
                     break
                 try:
                     body_text = page.inner_text("body")
-                    if "there was an error" in body_text.lower() or "please try again" in body_text.lower():
+                    low_b = body_text.lower()
+                    if any(tok in low_b for tok in ("study guide limit", "reached your limit", "upgrade to quizlet plus", "daily limit")):
+                        raise RuntimeError("Quizlet limit reached on this account")
+                    if "there was an error" in low_b or "please try again" in low_b:
                         log(f"  ⚠️  Quizlet error on attempt {attempt} — retrying ...")
                         break
+                except RuntimeError:
+                    raise
                 except Exception:
                     pass
 

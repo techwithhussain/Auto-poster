@@ -238,8 +238,10 @@ def test_serper_google_search_parsing(monkeypatch):
 
 
 def test_multi_poster_quizlet_profiles_and_limit_detection():
-    assert len(QUIZLET_ACCOUNT_PROFILES) == 3
+    assert len(QUIZLET_ACCOUNT_PROFILES) == 5
+    assert QUIZLET_ACCOUNT_PROFILES[0][1] == r"C:\ChromeDebug"
     assert is_limit_error(RuntimeError("Daily limit reached for free account"))
+    assert is_limit_error(RuntimeError("Quizlet limit reached — redirected to upgrade"))
     assert not is_limit_error(RuntimeError("Timeout waiting for selector"))
 
 

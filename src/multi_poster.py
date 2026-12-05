@@ -11,9 +11,11 @@ from src.config import PostResult
 from src.site_plugins import SitePlugin
 
 QUIZLET_ACCOUNT_PROFILES = [
-    ("Account 1", r"C:\ChromeDebugQuizlet", 9231),
+    ("Account 1", r"C:\ChromeDebug", 9222),
     ("Account 2", r"C:\ChromeDebugQuizlet_2", 9232),
     ("Account 3", r"C:\ChromeDebugQuizlet_3", 9233),
+    ("Account 4", r"C:\ChromeDebugQuizlet_4", 9234),
+    ("Account 5", r"C:\ChromeDebugQuizlet_5", 9235),
 ]
 
 
@@ -64,7 +66,7 @@ def connect_or_launch_profile(
 def is_limit_error(exc: Exception) -> bool:
     """Return True if an exception looks like a daily posting / rate limit."""
     msg = str(exc).lower()
-    return any(tok in msg for tok in ("limit", "maximum", "too many", "upgrade", "quota"))
+    return any(tok in msg for tok in ("limit", "maximum", "too many", "upgrade", "quota", "plus", "reached"))
 
 
 def run_multi_site_blast(
