@@ -14,9 +14,28 @@ from src.config import extract_google_sheet_info
 HEADERS_HTTP = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
 }
+
+_BOT_SHIELD_DOMAINS = ("quizlet.com", "scribd.com", "goodreads.com", "ultimate-guitar.com")
+
+
+def _is_bot_shield_403(url: str, resp) -> bool:
+    low_url = url.lower()
+    if any(dom in low_url for dom in _BOT_SHIELD_DOMAINS):
+        return True
+    hdrs = {str(k).lower(): str(v).lower() for k, v in getattr(resp, "headers", {}).items()}
+    server = hdrs.get("server", "")
+    if any(tok in server for tok in ("cloudflare", "cloudfront", "akamai", "fastly")):
+        return True
+    return any(k in hdrs for k in ("cf-ray", "cf-mitigated", "x-px-vid", "x-datadome"))
 
 
 def check_single_url(url: str, timeout: float = 10.0) -> tuple[bool, str]:
@@ -32,6 +51,8 @@ def check_single_url(url: str, timeout: float = 10.0) -> tuple[bool, str]:
             resp.close()
         if 200 <= resp.status_code < 400:
             return True, f"LIVE ({resp.status_code})"
+        if resp.status_code == 403 and _is_bot_shield_403(clean, resp):
+            return True, "PROTECTED (403 - Bot Shield)"
         return False, f"DEAD ({resp.status_code})"
     except Exception as exc:
         return False, f"ERROR ({type(exc).__name__})"

@@ -171,6 +171,14 @@ def test_check_single_url_live_and_dead():
     live3, lbl3 = check_single_url("not-a-url")
     assert live3 is False and "INVALID" in lbl3
 
+    shield_resp = MagicMock(status_code=403, headers={"server": "cloudflare"})
+    with (
+        patch("src.link_checker.requests.head", return_value=shield_resp),
+        patch("src.link_checker.requests.get", return_value=shield_resp),
+    ):
+        live4, lbl4 = check_single_url("https://quizlet.com/study-guides/test-123")
+    assert live4 is True and "Bot Shield" in lbl4
+
 
 def test_play_done_sound_no_crash():
     with patch("winsound.Beep", return_value=None):
