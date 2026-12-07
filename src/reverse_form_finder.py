@@ -132,6 +132,30 @@ def _clean_slug_words(slug: str) -> str:
     return " ".join(words[:5])
 
 
+def _extract_root_domain(domain: str) -> str:
+    """Return registrable-like root domain for common subdomains (e.g. ia600403.us.archive.org -> archive.org)."""
+    parts = [p for p in domain.split(".") if p]
+    if len(parts) <= 2:
+        return domain
+    # Handle 2-part ccTLDs like co.uk, com.au, edu.co, org.in
+    if len(parts[-1]) == 2 and parts[-2] in ("co", "com", "org", "net", "edu", "gov", "ac"):
+        return ".".join(parts[-3:]) if len(parts) >= 3 else domain
+    return ".".join(parts[-2:])
+
+
+_KNOWN_PLATFORM_UPLOADS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("archive.org", "Internet Archive", ("https://archive.org/upload", "https://archive.org/create/")),
+    ("zenodo.org", "Zenodo (PDF Upload)", ("https://zenodo.org/uploads/new",)),
+    ("scribd.com", "Scribd (PDF Upload)", ("https://www.scribd.com/upload-document",)),
+    ("slideshare.net", "SlideShare (PDF Upload)", ("https://www.slideshare.net/upload",)),
+    ("issuu.com", "Issuu (PDF Upload)", ("https://issuu.com/home/publisher",)),
+    ("calameo.com", "Calameo (PDF Upload)", ("https://www.calameo.com/publish",)),
+    ("studocu.com", "Studocu (Doc Upload)", ("https://www.studocu.com/en-us/upload",)),
+    ("academia.edu", "Academia.edu", ("https://www.academia.edu/upload",)),
+    ("quizlet.com", "Quizlet (Study Guides)", ("https://quizlet.com/study-guides/upload",)),
+)
+
+
 def extract_url_clues(posted_url: str) -> UrlClues:
     """Analyze any live posted URL (PDF, article, thread) and build likely form probe URLs."""
     clean = posted_url.strip()
@@ -141,12 +165,29 @@ def extract_url_clues(posted_url: str) -> UrlClues:
     parsed = urlparse(clean)
     base_url = f"{parsed.scheme}://{parsed.netloc}"
     domain = parsed.netloc.lower().replace("www.", "")
+    root_domain = _extract_root_domain(domain)
+    root_base = f"https://{root_domain}"
     path = parsed.path or "/"
     low_path = path.lower()
 
     probes: list[str] = []
     cms_hint = "Generic Website"
     slug_keywords = ""
+
+    # 0. Known Parasite / Storage Platforms (e.g., ia600403.us.archive.org -> archive.org/upload)
+    for plat_dom, plat_name, plat_urls in _KNOWN_PLATFORM_UPLOADS:
+        if domain == plat_dom or domain.endswith("." + plat_dom) or root_domain == plat_dom:
+            cms_hint = plat_name
+            probes.extend(plat_urls)
+            domain = plat_dom
+            base_url = f"https://{plat_dom}"
+            break
+
+    # If file is hosted on a CDN/storage subdomain (cdn.*, files.*, media.*, static.*, ia*.*),
+    # also probe the root domain's common upload/form endpoints.
+    candidate_bases = [base_url]
+    if root_base != base_url:
+        candidate_bases.append(root_base)
 
     # 1. Drupal Webform: /sites/default/files/webform/<form_slug>/...
     m_wf = re.search(r"/webform/([^/]+)/", low_path)
@@ -194,20 +235,21 @@ def extract_url_clues(posted_url: str) -> UrlClues:
         probes.append(f"{base_url}/{sub}")
 
     # 3. Universal common form/upload endpoints
-    for suffix in (
-        "/form",
-        "/forms",
-        "/upload",
-        "/submit",
-        "/create",
-        "/post",
-        "/new",
-        "/register",
-        "/contact",
-        "/community",
-        "/forum",
-    ):
-        probes.append(f"{base_url}{suffix}")
+    for b_url in candidate_bases:
+        for suffix in (
+            "/form",
+            "/forms",
+            "/upload",
+            "/submit",
+            "/create",
+            "/post",
+            "/new",
+            "/register",
+            "/contact",
+            "/community",
+            "/forum",
+        ):
+            probes.append(f"{b_url}{suffix}")
 
     if not slug_keywords and parts:
         for seg in reversed(parts[:-1]):
@@ -404,11 +446,36 @@ def find_form_urls_from_post(
         if cand is None or cand.url in seen_final:
             continue
         seen_final.add(cand.url)
-        if cand.has_form or cand.score >= 15:
+        is_known_upload = any(
+            ku in cand.url.lower()
+            for _, _, urls in _KNOWN_PLATFORM_UPLOADS
+            for ku in urls
+        )
+        if cand.has_form or cand.score >= 15 or is_known_upload:
             candidates.append(cand)
 
-    # If direct HTTP inspection timed out / was WAF-blocked (e.g. slow .edu server or Cloudflare),
-    # still surface top CMS exact-slug probes and Google site: matches so user can open them in Chrome.
+    # Surface known platform upload URLs / exact CMS probes / Google site: matches if HTTP probe was login-gated/blocked
+    known_urls_for_hint = [
+        u for plat_dom, _, urls in _KNOWN_PLATFORM_UPLOADS if clues.domain == plat_dom for u in urls
+    ]
+    for ku in known_urls_for_hint:
+        if ku not in seen_final:
+            seen_final.add(ku)
+            candidates.append(
+                FormCandidate(
+                    url=ku,
+                    source="Known Platform Upload",
+                    cms_hint=clues.cms_hint,
+                    title=f"{clues.cms_hint} Official Upload Page (Login may be required)",
+                    has_form=True,
+                    has_file_upload=True,
+                    has_textarea=False,
+                    has_captcha=False,
+                    requires_login=True,
+                    score=60,
+                )
+            )
+
     if not candidates:
         for u, src in items:
             low_u = u.lower()

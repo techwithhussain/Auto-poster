@@ -422,3 +422,10 @@ def test_reverse_form_finder_drupal_and_html_inspection(monkeypatch):
     assert cands[0].has_file_upload is True
     assert cands[0].has_textarea is True
 
+    ia_clues, ia_cands = find_form_urls_from_post(
+        "https://ia600403.us.archive.org/24/items/content-1_202612/content-87.pdf"
+    )
+    assert ia_clues.cms_hint == "Internet Archive"
+    assert ia_clues.domain == "archive.org"
+    assert any("archive.org/upload" in c.url for c in ia_cands)
+
