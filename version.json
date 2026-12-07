@@ -1,5 +1,5 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Google Apps Script License API + Per-Site (Allowed Sites) Remote Plan Control."
+  "notes": "Universal Reverse Form Finder: paste any live posted PDF/thread URL to auto-discover its upload/post form page."
 }

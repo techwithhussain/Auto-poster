@@ -385,3 +385,40 @@ def test_allowed_sites_parsing_and_apps_script_api(tmp_path, monkeypatch):
     assert is_site_allowed(res.allowed_sites, "quizlet") is True
     assert is_site_allowed(res.allowed_sites, "scribd") is False
 
+
+def test_reverse_form_finder_drupal_and_html_inspection(monkeypatch):
+    from src.reverse_form_finder import extract_url_clues, find_form_urls_from_post
+
+    clues = extract_url_clues(
+        "https://fciencias.udistrital.edu.co/sites/default/files/webform/formulario_de_inscripcion_al_v_c/_sid_/sy%2048.pdf"
+    )
+    assert clues.cms_hint == "Drupal Webform"
+    assert "formulario inscripcion" in clues.slug_keywords
+    assert "https://fciencias.udistrital.edu.co/form/formulario-de-inscripcion-al-v-c" in clues.probe_urls
+
+    class _FakeResp:
+        def __init__(self, url, text, status=200):
+            self.url = url
+            self.text = text
+            self.status_code = status
+            self.headers = {"content-type": "text/html"}
+
+    def _fake_get(url, **kwargs):
+        if "/form/formulario-de-inscripcion-al-v-c" in url:
+            return _FakeResp(
+                url,
+                "<html><title>Inscripcion Form</title><body>"
+                "<form method='post'><input type='text' name='name'><input type='file' name='pdf'>"
+                "<textarea name='notes'></textarea></form></body></html>",
+            )
+        return _FakeResp(url, "Not Found", status=404)
+
+    monkeypatch.setattr("src.reverse_form_finder.requests.get", _fake_get)
+    _, cands = find_form_urls_from_post(
+        "https://fciencias.udistrital.edu.co/sites/default/files/webform/formulario_de_inscripcion_al_v_c/_sid_/sy%2048.pdf"
+    )
+    assert len(cands) >= 1
+    assert cands[0].url.endswith("/form/formulario-de-inscripcion-al-v-c")
+    assert cands[0].has_file_upload is True
+    assert cands[0].has_textarea is True
+

@@ -57,6 +57,7 @@ from src.multi_poster import (
 )
 from src.notifier import play_alert_sound, play_done_sound, play_error_sound
 from src.recorder import RECORDER_INIT_JS, RecordedStep, SiteRecipe, save_recipe, slugify_site_key
+from src.reverse_form_finder import find_form_urls_from_post
 from src.security import update_env_doc_and_sheet, verify_service_account
 from src.site_finder import (
     TIME_FILTERS,
@@ -824,9 +825,26 @@ class AutoPosterApp(ctk.CTk):
 
         ctk.CTkLabel(top, text="Post Page URL:").grid(row=1, column=0, padx=10, pady=6, sticky="w")
         url_var = ctk.StringVar(value=initial_url)
-        ctk.CTkEntry(top, textvariable=url_var, placeholder_text="https://example.com/new-post").grid(
-            row=1, column=1, padx=10, pady=6, sticky="ew"
+        url_row = ctk.CTkFrame(top, fg_color="transparent")
+        url_row.grid(row=1, column=1, padx=10, pady=6, sticky="ew")
+        url_row.grid_columnconfigure(0, weight=1)
+        ctk.CTkEntry(url_row, textvariable=url_var, placeholder_text="https://example.com/new-post").grid(
+            row=0, column=0, sticky="ew", padx=(0, 6)
         )
+        ctk.CTkButton(
+            url_row,
+            text="🔎 Find Form",
+            width=96,
+            fg_color="#0e7490",
+            hover_color="#155e75",
+            command=lambda: self._open_reverse_form_dialog(
+                initial_url=url_var.get().strip(),
+                on_select=lambda cand: (
+                    url_var.set(cand.url),
+                    prefer_pdf_var.set(cand.has_file_upload),
+                ),
+            ),
+        ).grid(row=0, column=1)
 
         prefer_pdf_var = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(
@@ -1281,11 +1299,18 @@ class AutoPosterApp(ctk.CTk):
                 ).grid(row=0, column=2, padx=3, pady=6, sticky="e")
                 ctk.CTkButton(
                     row_f,
+                    text="Form",
+                    width=54,
+                    fg_color="#0e7490",
+                    command=lambda s=site: self._open_reverse_form_dialog(initial_url=s.url),
+                ).grid(row=0, column=3, padx=3, pady=6, sticky="e")
+                ctk.CTkButton(
+                    row_f,
                     text="+ Teach",
                     width=70,
                     fg_color="#7c3aed",
                     command=lambda s=site: (dlg.destroy(), self._open_teach_dialog(s.domain, s.url)),
-                ).grid(row=0, column=3, padx=(3, 6), pady=6, sticky="e")
+                ).grid(row=0, column=4, padx=(3, 6), pady=6, sticky="e")
 
         def run_search() -> None:
             kw = kw_var.get().strip()
@@ -1346,9 +1371,160 @@ class AutoPosterApp(ctk.CTk):
         )
         search_btn.pack(side="left", padx=6)
 
+        ctk.CTkButton(
+            btn_row,
+            text="🔎 Reverse Form Finder",
+            fg_color="#0e7490",
+            hover_color="#155e75",
+            command=lambda: self._open_reverse_form_dialog(),
+        ).pack(side="left", padx=6)
+
         ctk.CTkButton(btn_row, text="Copy All URLs", fg_color="#0f766e", command=copy_all).pack(
             side="right", padx=6
         )
+
+    def _open_reverse_form_dialog(self, initial_url: str = "", on_select=None) -> None:
+        if not is_all_sites_allowed(self.allowed_sites):
+            self._append_log("🔒 Reverse Form Finder requires the All-Sites Plan.")
+            return
+        dlg = ctk.CTkToplevel(self)
+        dlg.title("Reverse Form Finder — Find Upload / Post Form from Any Live URL")
+        dlg.geometry("760x540")
+        dlg.transient(self)
+        dlg.grab_set()
+        if LOGO_ICO.exists():
+            try:
+                dlg.iconbitmap(str(LOGO_ICO))
+            except Exception:
+                pass
+
+        top = ctk.CTkFrame(dlg)
+        top.pack(fill="x", padx=14, pady=(12, 6))
+        top.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(top, text="Posted URL:", font=ctk.CTkFont(weight="bold")).grid(
+            row=0, column=0, padx=10, pady=10, sticky="w"
+        )
+        posted_var = ctk.StringVar(value=initial_url)
+        url_entry = ctk.CTkEntry(
+            top,
+            textvariable=posted_var,
+            placeholder_text="Paste any posted PDF, article, or thread URL (e.g. https://site.com/.../file.pdf)",
+        )
+        url_entry.grid(row=0, column=1, padx=6, pady=10, sticky="ew")
+
+        status_lbl = ctk.CTkLabel(
+            dlg,
+            text="Paste a live posted URL above and click 'Find Form URL' to discover the upload/post page.",
+            text_color="#94a3b8",
+        )
+        status_lbl.pack(pady=4)
+
+        res_frame = ctk.CTkScrollableFrame(dlg, label_text="Discovered Form / Upload Pages")
+        res_frame.pack(fill="both", expand=True, padx=14, pady=6)
+
+        def use_candidate(cand) -> None:
+            if on_select is not None:
+                on_select(cand)
+                dlg.destroy()
+            else:
+                dlg.destroy()
+                from urllib.parse import urlparse
+
+                dom = urlparse(cand.url).netloc.replace("www.", "")
+                self._open_teach_dialog(dom, cand.url)
+
+        def render_candidates(candidates) -> None:
+            for ch in res_frame.winfo_children():
+                ch.destroy()
+            if not candidates:
+                ctk.CTkLabel(
+                    res_frame,
+                    text="No public form found directly. Tip: Add a free SERPER_API_KEY in Find Sites for deep Google site: search.",
+                    text_color="#fbbf24",
+                    wraplength=680,
+                ).pack(pady=16)
+                return
+            for idx, cand in enumerate(candidates, start=1):
+                row_f = ctk.CTkFrame(res_frame)
+                row_f.pack(fill="x", padx=4, pady=3)
+                row_f.grid_columnconfigure(0, weight=1)
+
+                tags = []
+                if cand.has_file_upload:
+                    tags.append("📎 PDF/File Upload")
+                elif cand.has_textarea:
+                    tags.append("📝 Text Form")
+                elif cand.has_form:
+                    tags.append("✅ Form")
+                if cand.requires_login:
+                    tags.append("🔒 Login")
+                if cand.has_captcha:
+                    tags.append("⚠️ Captcha")
+                tag_str = " | ".join(tags) if tags else cand.source
+                info_txt = f"{idx}. [{tag_str}] ({cand.source}) — {cand.title[:55]}\n    {cand.url[:80]}"
+                ctk.CTkLabel(
+                    row_f,
+                    text=info_txt,
+                    anchor="w",
+                    justify="left",
+                    wraplength=520,
+                    text_color="#4ade80" if (cand.has_file_upload or cand.has_form) else "#e2e8f0",
+                ).grid(row=0, column=0, padx=8, pady=6, sticky="ew")
+                ctk.CTkButton(
+                    row_f,
+                    text="Open",
+                    width=58,
+                    fg_color="#1d4ed8",
+                    command=lambda u=cand.url: webbrowser.open(u),
+                ).grid(row=0, column=1, padx=3, pady=6, sticky="e")
+                ctk.CTkButton(
+                    row_f,
+                    text="Use Form" if on_select is not None else "+ Teach",
+                    width=84,
+                    fg_color="#7c3aed",
+                    command=lambda c=cand: use_candidate(c),
+                ).grid(row=0, column=2, padx=(3, 6), pady=6, sticky="e")
+
+        def run_find() -> None:
+            raw_u = posted_var.get().strip()
+            if not raw_u:
+                status_lbl.configure(text="Paste a posted URL first.", text_color="#f87171")
+                return
+            find_btn.configure(state="disabled")
+            status_lbl.configure(text="🔎 Analyzing URL, CMS patterns, sitemap & site: search ...", text_color="#38bdf8")
+
+            def worker() -> None:
+                try:
+                    serper_k = os.getenv("SERPER_API_KEY", "").strip()
+                    clues, candidates = find_form_urls_from_post(raw_u, serper_api_key=serper_k)
+
+                    def on_ui() -> None:
+                        find_btn.configure(state="normal")
+                        render_candidates(candidates)
+                        status_lbl.configure(
+                            text=f"✓ CMS: {clues.cms_hint} | Found {len(candidates)} candidate form page(s) on {clues.domain}",
+                            text_color="#4ade80" if candidates else "#fbbf24",
+                        )
+
+                    dlg.after(0, on_ui)
+                except Exception as exc:
+                    dlg.after(
+                        0,
+                        lambda e=exc: (
+                            find_btn.configure(state="normal"),
+                            status_lbl.configure(text=f"✗ Error: {e}", text_color="#f87171"),
+                        ),
+                    )
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        find_btn = ctk.CTkButton(top, text="Find Form URL", width=120, fg_color="#0284c7", command=run_find)
+        find_btn.grid(row=0, column=2, padx=(6, 10), pady=10)
+        url_entry.bind("<Return>", lambda _e: run_find())
+
+        if initial_url.strip():
+            dlg.after(150, run_find)
 
     # ── Button Actions ──
     def _save_settings(self) -> None:
