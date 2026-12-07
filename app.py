@@ -194,29 +194,39 @@ class AutoPosterApp(ctk.CTk):
             values=display_names,
             variable=self.site_var,
             command=self._on_site_changed,
-            width=280,
+            width=250,
         )
-        self.site_menu.pack(side="left", padx=(0, 8))
+        self.site_menu.pack(side="left", padx=(0, 6))
 
         self.del_custom_btn = ctk.CTkButton(
             site_row,
             text="Delete Custom",
-            width=105,
+            width=98,
             fg_color="#475569",
             hover_color="#991b1b",
             command=self._delete_custom_site,
         )
-        self.del_custom_btn.pack(side="left", padx=(0, 8))
+        self.del_custom_btn.pack(side="left", padx=(0, 6))
 
         self.find_sites_btn = ctk.CTkButton(
             site_row,
             text="Find Sites (1h)",
-            width=110,
+            width=105,
             fg_color="#0284c7",
             hover_color="#0369a1",
             command=self._open_find_sites_dialog,
         )
-        self.find_sites_btn.pack(side="left")
+        self.find_sites_btn.pack(side="left", padx=(0, 6))
+
+        self.find_form_btn = ctk.CTkButton(
+            site_row,
+            text="Find Form",
+            width=90,
+            fg_color="#0e7490",
+            hover_color="#155e75",
+            command=self._open_reverse_form_dialog,
+        )
+        self.find_form_btn.pack(side="left")
 
         self.teach_btn = ctk.CTkButton(
             cfg,
@@ -529,6 +539,7 @@ class AutoPosterApp(ctk.CTk):
         custom_state = "normal" if all_ok else "disabled"
         self.del_custom_btn.configure(state=custom_state)
         self.find_sites_btn.configure(state=custom_state)
+        self.find_form_btn.configure(state=custom_state)
         self.teach_btn.configure(state=custom_state)
 
     def _enforce_license_on_startup(self) -> None:

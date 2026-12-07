@@ -378,7 +378,8 @@ def inspect_candidate_url(url: str, source: str, cms_hint: str, timeout: float =
     requires_login = bool(parser.forms) and all(bool(f["password"]) for f in parser.forms) and not has_file_upload
 
     low_html = html_text.lower()
-    has_captcha = any(
+    is_challenge = any(tok in low_html for tok in ("client challenge", "just a moment...", "enable javascript and cookies"))
+    has_captcha = is_challenge or any(
         tok in low_html
         for tok in ("g-recaptcha", "recaptcha/api", "hcaptcha", "cf-turnstile", "px-captcha", "captcha")
     )
@@ -390,7 +391,7 @@ def inspect_candidate_url(url: str, source: str, cms_hint: str, timeout: float =
         score += 30
     if has_textarea:
         score += 15
-    if any(k in final_url.lower() for k in _FORM_URL_KEYWORDS):
+    if not is_challenge and any(k in final_url.lower() for k in _FORM_URL_KEYWORDS):
         score += 15
     if source == "Google site: Search":
         score += 10
