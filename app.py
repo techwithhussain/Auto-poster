@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+from tkinter import filedialog
 
 import customtkinter as ctk
 from dotenv import load_dotenv, set_key
@@ -31,7 +32,8 @@ from src.ai_form_finder import (
     extract_form_candidates,
     heuristic_detect_form,
 )
-from src.config import PostResult, extract_google_doc_id, extract_google_sheet_info, filter_items_by_range
+from src.config import PostItem, PostResult, extract_google_doc_id, extract_google_sheet_info, filter_items_by_range
+from src.content_sources import load_posts_from_local_folder
 from src.google_docs_reader import load_posts_from_google_doc
 from src.google_sheets_writer import SheetLogger
 from src.indexer import boost_custom_urls, run_sheet_index_boost
@@ -238,25 +240,50 @@ class AutoPosterApp(ctk.CTk):
         )
         self.teach_btn.grid(row=0, column=2, padx=(6, 16), pady=(14, 6))
 
-        # Google Doc URL / ID
-        ctk.CTkLabel(cfg, text="Google Doc URL / ID:", font=ctk.CTkFont(weight="bold")).grid(
+        # Content Source Selector (Google Doc stays default & untouched)
+        ctk.CTkLabel(cfg, text="Content Source:", font=ctk.CTkFont(weight="bold")).grid(
             row=1, column=0, padx=(16, 10), pady=6, sticky="w"
         )
+        src_row = ctk.CTkFrame(cfg, fg_color="transparent")
+        src_row.grid(row=1, column=1, columnspan=2, padx=6, pady=6, sticky="ew")
+
+        self.source_mode_var = ctk.StringVar(value="Google Doc")
+        self.source_seg = ctk.CTkSegmentedButton(
+            src_row,
+            values=["Google Doc", "Local Folder"],
+            variable=self.source_mode_var,
+            command=self._on_source_changed,
+        )
+        self.source_seg.pack(side="left", padx=(0, 10))
+
+        self.source_action_btn = ctk.CTkButton(
+            src_row,
+            text="Browse Folder",
+            width=125,
+            fg_color="#0e7490",
+            hover_color="#155e75",
+            command=self._on_source_action,
+        )
+        self.local_folder_var = ctk.StringVar(value=os.getenv("LOCAL_FOLDER_PATH", ""))
+
+        # Google Doc URL / ID (or Local Folder / 1-Template summary)
+        self.doc_lbl = ctk.CTkLabel(cfg, text="Google Doc URL / ID:", font=ctk.CTkFont(weight="bold"))
+        self.doc_lbl.grid(row=2, column=0, padx=(16, 10), pady=6, sticky="w")
         self.doc_var = ctk.StringVar(value=os.getenv("GOOGLE_DOC_ID", ""))
         self.doc_entry = ctk.CTkEntry(
             cfg,
             textvariable=self.doc_var,
             placeholder_text="Paste full Google Doc URL or ID",
         )
-        self.doc_entry.grid(row=1, column=1, padx=6, pady=6, sticky="ew")
+        self.doc_entry.grid(row=2, column=1, padx=6, pady=6, sticky="ew")
 
         ctk.CTkButton(cfg, text="Test Access", width=115, command=self._test_access).grid(
-            row=1, column=2, padx=(6, 16), pady=6
+            row=2, column=2, padx=(6, 16), pady=6
         )
 
         # Google Sheet URL / ID
         ctk.CTkLabel(cfg, text="Google Sheet URL / ID:", font=ctk.CTkFont(weight="bold")).grid(
-            row=2, column=0, padx=(16, 10), pady=6, sticky="w"
+            row=3, column=0, padx=(16, 10), pady=6, sticky="w"
         )
         self.sheet_var = ctk.StringVar(value=os.getenv("GOOGLE_SHEET_ID", ""))
         self.sheet_entry = ctk.CTkEntry(
@@ -264,15 +291,15 @@ class AutoPosterApp(ctk.CTk):
             textvariable=self.sheet_var,
             placeholder_text="Paste full Google Sheet URL or ID",
         )
-        self.sheet_entry.grid(row=2, column=1, padx=6, pady=6, sticky="ew")
+        self.sheet_entry.grid(row=3, column=1, padx=6, pady=6, sticky="ew")
 
         ctk.CTkButton(cfg, text="Open Sheet", width=115, fg_color="#334155", command=self._open_sheet).grid(
-            row=2, column=2, padx=(6, 16), pady=6
+            row=3, column=2, padx=(6, 16), pady=6
         )
 
         # Options Row
         opts = ctk.CTkFrame(cfg, fg_color="transparent")
-        opts.grid(row=3, column=0, columnspan=3, padx=16, pady=(6, 14), sticky="ew")
+        opts.grid(row=4, column=0, columnspan=3, padx=16, pady=(6, 14), sticky="ew")
 
         ctk.CTkLabel(opts, text="Delay (sec):").pack(side="left", padx=(0, 6))
         default_plugin = self._current_plugin()
@@ -1577,14 +1604,72 @@ class AutoPosterApp(ctk.CTk):
         except Exception as exc:
             self._append_log(f"✗ Failed to launch Chrome: {exc}")
 
+    def _on_source_changed(self, mode: str) -> None:
+        if mode == "Google Doc":
+            self.source_action_btn.pack_forget()
+            self.doc_lbl.configure(text="Google Doc URL / ID:")
+            self.doc_entry.configure(
+                textvariable=self.doc_var,
+                state="normal",
+                placeholder_text="Paste full Google Doc URL or ID",
+            )
+        else:
+            self.source_action_btn.configure(text="Browse Folder")
+            self.source_action_btn.pack(side="left")
+            self.doc_lbl.configure(text="Local Folder Path:")
+            self.doc_entry.configure(
+                textvariable=self.local_folder_var,
+                state="normal",
+                placeholder_text="Select folder with .pdf, .txt, .md, or .docx files",
+            )
+
+    def _on_source_action(self) -> None:
+        if self.source_mode_var.get() == "Local Folder":
+            chosen = filedialog.askdirectory(title="Select Folder with .pdf / .txt / .docx Files")
+            if chosen:
+                self.local_folder_var.set(chosen)
+                try:
+                    set_key(str(ENV_PATH), "LOCAL_FOLDER_PATH", chosen)
+                except Exception:
+                    pass
+                self._append_log(f"✓ Selected Local Folder: {chosen}")
+
+    def _validate_source_and_sheet(self) -> tuple[str, str, str]:
+        mode = self.source_mode_var.get()
+        if mode == "Google Doc":
+            doc_id, sheet_id = update_env_doc_and_sheet(ENV_PATH, self.doc_var.get(), self.sheet_var.get())
+            self.doc_var.set(doc_id)
+            self.sheet_var.set(sheet_id)
+            return mode, doc_id, sheet_id
+
+        sheet_id, _ = extract_google_sheet_info(self.sheet_var.get().strip())
+        set_key(str(ENV_PATH), "GOOGLE_SHEET_ID", sheet_id)
+        self.sheet_var.set(sheet_id)
+        folder = self.local_folder_var.get().strip()
+        if not folder:
+            raise ValueError("Select a Local Folder first.")
+        set_key(str(ENV_PATH), "LOCAL_FOLDER_PATH", folder)
+        return mode, folder, sheet_id
+
+    def _load_active_items(self, mode: str, source_ref: str) -> list[PostItem]:
+        if mode == "Google Doc":
+            return load_posts_from_google_doc(source_ref, SA_PATH)
+        return load_posts_from_local_folder(source_ref)
+
     def _test_access(self) -> None:
         def worker() -> None:
             try:
                 plugin = self._current_plugin()
-                doc_id = extract_google_doc_id(self.doc_var.get().strip())
+                mode = self.source_mode_var.get()
                 sheet_id, _ = extract_google_sheet_info(self.sheet_var.get().strip())
-                self._emit("log", "Checking Google Doc & Sheet access ...")
-                items = load_posts_from_google_doc(doc_id, SA_PATH)
+                if mode == "Google Doc":
+                    source_ref = extract_google_doc_id(self.doc_var.get().strip())
+                    self._emit("log", "Checking Google Doc & Sheet access ...")
+                else:
+                    source_ref = self.local_folder_var.get().strip()
+                    self._emit("log", f"Checking Local Folder ({source_ref}) & Sheet access ...")
+
+                items = self._load_active_items(mode, source_ref)
                 logger = SheetLogger(sheet_id, SA_PATH)
                 posted_ids, posted_titles = logger.load_posted_keys(site_key=plugin.info.key)
                 pending = [
@@ -1595,7 +1680,7 @@ class AutoPosterApp(ctk.CTk):
                 self._emit("stats", (len(items), len(posted_ids), len(pending), 0, 0))
                 self._emit(
                     "log",
-                    f"✓ Access OK! Found {len(items)} tabs | {len(posted_ids)} already done on {plugin.info.key} | {len(pending)} pending.",
+                    f"✓ Access OK! Found {len(items)} item(s) ({mode}) | {len(posted_ids)} already done on {plugin.info.key} | {len(pending)} pending.",
                 )
             except Exception as exc:
                 self._emit("log", f"✗ Access check failed: {exc}")
@@ -1717,9 +1802,7 @@ class AutoPosterApp(ctk.CTk):
             return
 
         try:
-            doc_id, sheet_id = update_env_doc_and_sheet(ENV_PATH, self.doc_var.get(), self.sheet_var.get())
-            self.doc_var.set(doc_id)
-            self.sheet_var.set(sheet_id)
+            src_mode, source_ref, sheet_id = self._validate_source_and_sheet()
             delay = max(0.0, float(self.delay_var.get().strip() or "15"))
             from_tab = int(self.from_tab_var.get().strip() or "0")
             to_tab = int(self.to_tab_var.get().strip() or "0")
@@ -1756,8 +1839,8 @@ class AutoPosterApp(ctk.CTk):
                             return
 
                 names = ", ".join(t.plugin.info.display_name for t in targets)
-                log(f"=== Multi-Site Blast ({'DRY-RUN' if dry_run else 'LIVE'}): {names} ===")
-                items = load_posts_from_google_doc(doc_id, SA_PATH)
+                log(f"=== Multi-Site Blast ({'DRY-RUN' if dry_run else 'LIVE'} | {src_mode}): {names} ===")
+                items = self._load_active_items(src_mode, source_ref)
                 if from_tab > 0 or to_tab > 0:
                     items = filter_items_by_range(items, from_tab=from_tab, to_tab=to_tab)
                 logger = SheetLogger(sheet_id, SA_PATH)
@@ -1941,9 +2024,7 @@ class AutoPosterApp(ctk.CTk):
             return
 
         try:
-            doc_id, sheet_id = update_env_doc_and_sheet(ENV_PATH, self.doc_var.get(), self.sheet_var.get())
-            self.doc_var.set(doc_id)
-            self.sheet_var.set(sheet_id)
+            src_mode, source_ref, sheet_id = self._validate_source_and_sheet()
             delay = max(0.0, float(self.delay_var.get().strip() or "15"))
             from_tab = int(self.from_tab_var.get().strip() or "0")
             to_tab = int(self.to_tab_var.get().strip() or "0")
@@ -1985,8 +2066,8 @@ class AutoPosterApp(ctk.CTk):
                         )
                         return
 
-                log(f"=== Starting {plugin.info.display_name} ({'DRY-RUN' if dry_run else 'LIVE'}) ===")
-                items = load_posts_from_google_doc(doc_id, SA_PATH)
+                log(f"=== Starting {plugin.info.display_name} ({'DRY-RUN' if dry_run else 'LIVE'} | {src_mode}) ===")
+                items = self._load_active_items(src_mode, source_ref)
                 if from_tab > 0 or to_tab > 0:
                     items = filter_items_by_range(items, from_tab=from_tab, to_tab=to_tab)
                     range_desc = f"{from_tab or 1} -> {to_tab or 'End'}"

@@ -1,5 +1,5 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Universal Reverse Form Finder: paste any live posted PDF/thread URL to auto-discover its upload/post form page."
+  "notes": "3 Content Sources: Google Doc Tabs + Local Folder (.pdf/.txt/.md/.docx) + Built-in 1-Template Bulk Generator."
 }

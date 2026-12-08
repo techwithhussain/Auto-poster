@@ -429,3 +429,38 @@ def test_reverse_form_finder_drupal_and_html_inspection(monkeypatch):
     assert ia_clues.domain == "archive.org"
     assert any("archive.org/upload" in c.url for c in ia_cands)
 
+
+def test_local_folder_and_1_template_sources(tmp_path):
+    from fpdf import FPDF
+    from src.content_sources import generate_posts_from_template, load_posts_from_local_folder
+
+    # 1. TXT file
+    (tmp_path / "01_emirates.txt").write_text("Emirates Guide\n\nFull details about Emirates.", encoding="utf-8")
+
+    # 2. PDF file (like Local PDF Studio output)
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=12)
+    pdf.cell(200, 10, text="KLM Schedule Guide", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(200, 10, text="Full details about KLM schedule changes.", new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(tmp_path / "02_klm.pdf"))
+
+    loaded = load_posts_from_local_folder(tmp_path)
+    assert len(loaded) == 2
+    assert loaded[0].title == "Emirates Guide"
+    assert loaded[0].tab_id == "local:01_emirates.txt"
+    assert loaded[1].title == "KLM Schedule Guide"
+    assert "KLM schedule changes" in loaded[1].description
+    assert loaded[1].tab_id == "local:02_klm.pdf"
+
+    # 3. 1-Template Bulk Generator
+    tpl_items = generate_posts_from_template(
+        "{{24<7- Talk Now}} {{keyword}}: Guide",
+        "When {{airline}} changes your flight, call {{phone}}.",
+        "Emirates | 1-800-111\nDelta | 1-800-222",
+    )
+    assert len(tpl_items) == 2
+    assert tpl_items[0].title == "{{24<7- Talk Now}} Emirates: Guide"
+    assert "call 1-800-111" in tpl_items[0].description
+    assert tpl_items[1].title == "{{24<7- Talk Now}} Delta: Guide"
+

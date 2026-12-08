@@ -177,11 +177,19 @@ class QuizletPlugin:
 
         time.sleep(3)
         page.wait_for_selector("[contenteditable='true']", timeout=15000)
-        time.sleep(1)
+        time.sleep(1.2)
 
-        editor = page.locator("[contenteditable='true']").first
-        editor.scroll_into_view_if_needed()
-        editor.click()
+        for _att in range(3):
+            try:
+                editor = page.locator("[contenteditable='true']").first
+                editor.scroll_into_view_if_needed(timeout=5000)
+                editor.click(timeout=5000)
+                break
+            except Exception:
+                time.sleep(1.0)
+        else:
+            editor = page.locator("[contenteditable='true']").first
+            editor.click(force=True)
         time.sleep(0.5)
 
         # Use real Ctrl+A + Backspace so ProseMirror/TipTap deletes 100% of AI content
@@ -208,11 +216,9 @@ class QuizletPlugin:
         editor.evaluate(
             """(el, text) => {
             el.focus();
-            const lines = text.split('\\n');
-            for (let i = 0; i < lines.length; i++) {
-                if (i > 0) document.execCommand('insertParagraph', false, null);
-                if (lines[i]) document.execCommand('insertText', false, lines[i]);
-            }
+            const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const paras = text.split(/\\n\\s*\\n/).map(p => p.trim()).filter(Boolean);
+            el.innerHTML = paras.map(p => '<p>' + esc(p).replace(/\\n/g, '<br>') + '</p>').join('');
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }""",
