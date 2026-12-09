@@ -32,27 +32,33 @@ class On3BoardsPlugin:
     BOARDS_HOME = "https://www.on3.com/boards/"
 
     def _find_profile_url(self, page) -> str:
-        """Return the logged-in member's profile URL on On3 Boards, or empty string if not logged in."""
+        """Return the logged-in member's own profile URL on On3 Boards, or empty string if not logged in."""
         cur = page.url or ""
-        if "/boards/members/" in cur:
-            # Verify the profile-post editor or user menu is present
-            has_editor = page.locator("div.fr-element.fr-view[contenteditable='true'], textarea[name='message']").first.is_visible()
-            if has_editor:
+        if "/boards/members/" in cur and "/login" not in cur.lower():
+            try:
+                page.locator("div.fr-element.fr-view[contenteditable='true'], textarea[name='message']").first.wait_for(
+                    state="visible", timeout=6000
+                )
                 return cur
+            except Exception:
+                pass
 
-        href = page.evaluate("""() => {
-            const sels = [
-                "a.p-navgroup-link--user[href*='/members/']",
-                "a[data-xf-init='member-tooltip'][href*='/boards/members/']",
-                "a[href*='/boards/members/']"
-            ];
-            for (const s of sels) {
-                const el = document.querySelector(s);
-                if (el && el.href && el.href.includes('/boards/members/')) return el.href;
-            }
-            return "";
-        }""")
-        return (href or "").strip()
+        # Visit /boards/account/ where XenForo always shows "Your profile" link for the signed-in user
+        try:
+            page.goto("https://www.on3.com/boards/account/", wait_until="domcontentloaded", timeout=25000)
+            time.sleep(1.5)
+            if "/login" in (page.url or "").lower():
+                return ""
+            href = page.evaluate("""() => {
+                const links = Array.from(document.querySelectorAll("a[href*='/boards/members/']"));
+                const own = links.find(a => /profile|your/i.test(a.innerText || "")) || links[0];
+                return own ? own.href : "";
+            }""")
+            if href:
+                return href.strip()
+        except Exception:
+            pass
+        return ""
 
     def ensure_logged_in(self, page, log: Callable[[str], None]) -> None:
         if "/boards/members/" not in (page.url or ""):
@@ -192,11 +198,17 @@ class On3BoardsPlugin:
                     page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
                     time.sleep(2)
 
-                editor = page.locator("div.fr-element.fr-view[contenteditable='true'], div[contenteditable='true']").first
+                editor = page.locator("div.fr-element.fr-view[contenteditable='true']").first
                 ta = page.locator("textarea[name='message']").first
                 body_summary = "\n".join(f"- {it.title}" for it in batch)
 
+                try:
+                    editor.wait_for(state="visible", timeout=12000)
+                except Exception:
+                    pass
+
                 if editor.is_visible():
+                    editor.scroll_into_view_if_needed()
                     editor.click()
                     time.sleep(0.3)
                     editor.fill(body_summary)
@@ -217,7 +229,7 @@ class On3BoardsPlugin:
                         log(f"  [DRY-RUN] {item.tab_name} -> {matched_url}")
                 else:
                     submit_btn = page.locator(
-                        "form[action*='profile-posts'] button[type='submit'], button[type='submit']:has-text('Post'), button.button--primary:has-text('Post')"
+                        "button.button--primary:has-text('Post'), button[type='submit']:has-text('Post')"
                     ).first
                     if submit_btn.is_visible():
                         submit_btn.click()
@@ -282,3 +294,4 @@ class On3BoardsPlugin:
         if not captured or not captured[0]:
             raise RuntimeError("Failed to upload PDF and extract URL")
         return captured[0]
+
