@@ -277,12 +277,17 @@ class On3BoardsPlugin:
                                 raise
                             except Exception:
                                 pass
-                        posted_pairs = self._extract_attachment_urls(page)
-                        new_pairs = [(lbl, u) for lbl, u in posted_pairs if u not in before_urls]
-                        if len(new_pairs) >= len(batch):
-                            att_pairs = new_pairs
-                        elif posted_pairs:
-                            att_pairs = [p for p in posted_pairs if p[1] not in before_urls] or posted_pairs
+                        # Prefer pre-submit URLs that include ?hash=... (direct PDF download without login)
+                        hash_pairs = [(lbl, u) for lbl, u in att_pairs if "?hash=" in u and u not in before_urls]
+                        if len(hash_pairs) >= len(batch):
+                            att_pairs = hash_pairs
+                        else:
+                            posted_pairs = self._extract_attachment_urls(page)
+                            new_pairs = [(lbl, u) for lbl, u in posted_pairs if u not in before_urls]
+                            if len(new_pairs) >= len(batch):
+                                att_pairs = new_pairs
+                            elif posted_pairs:
+                                att_pairs = [p for p in posted_pairs if p[1] not in before_urls] or posted_pairs
 
                     for idx_b, (item, pdf_p) in enumerate(zip(batch, pdf_paths)):
                         pdf_url = ""
