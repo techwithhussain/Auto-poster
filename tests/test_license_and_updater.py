@@ -464,3 +464,22 @@ def test_local_folder_and_1_template_sources(tmp_path):
     assert "call 1-800-111" in tpl_items[0].description
     assert tpl_items[1].title == "{{24<7- Talk Now}} Delta: Guide"
 
+
+def test_on3_boards_plugin_registered_and_local_pdf(tmp_path, monkeypatch):
+    from src.config import PostItem
+    from src.site_plugins import get_all_plugins
+    from src.site_plugins.on3_boards import On3BoardsPlugin
+
+    plugins = get_all_plugins()
+    assert "on3_boards" in plugins
+
+    pdf_file = tmp_path / "001_test.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n")
+    monkeypatch.setenv("LOCAL_FOLDER_PATH", str(tmp_path))
+
+    plug = On3BoardsPlugin()
+    resolved = plug._resolve_pdf_for_item(
+        PostItem(tab_id="local:001_test.pdf", tab_name="001_test.pdf", title="Test", description="Body")
+    )
+    assert resolved == pdf_file
+

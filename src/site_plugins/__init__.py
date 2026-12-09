@@ -82,6 +82,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from src.site_plugins.goodreads import GoodreadsPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
+    from src.site_plugins.on3_boards import On3BoardsPlugin
     from src.site_plugins.quizlet import QuizletPlugin
     from src.site_plugins.scribd import ScribdPlugin
     from src.site_plugins.stardewvalley import StardewValleyForumPlugin
@@ -98,6 +99,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             ScribdPlugin(),
             StardewValleyForumPlugin(),
             UltimateGuitarPlugin(),
+            On3BoardsPlugin(),
         )
     }
 

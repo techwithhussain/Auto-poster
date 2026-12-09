@@ -1,5 +1,5 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Hotfix: Quizlet ProseMirror editor save bug fixed (content no longer removed after saving)."
+  "notes": "Added On3 Boards (PDF Upload) plugin with batch PDF upload & live attachment URL extraction."
 }
