@@ -198,12 +198,37 @@ class On3BoardsPlugin:
                     page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
                     time.sleep(2)
 
+                # On3 lazy-initializes Froala only after clicking the Write something placeholder / form
+                form_loc = page.locator("form[action*='profile-posts'], .js-quickReply").first
+                try:
+                    form_loc.wait_for(state="attached", timeout=10000)
+                    form_loc.scroll_into_view_if_needed()
+                except Exception:
+                    pass
+
+                for trigger_sel in (
+                    "span.fr-placeholder",
+                    "textarea[placeholder*='Write something']",
+                    "textarea[name='message']",
+                    "div.fr-element.fr-view[contenteditable='true']",
+                ):
+                    try:
+                        trig = page.locator(trigger_sel).first
+                        if trig.is_visible():
+                            trig.click()
+                            time.sleep(0.5)
+                            break
+                    except Exception:
+                        pass
+
                 editor = page.locator("div.fr-element.fr-view[contenteditable='true']").first
                 ta = page.locator("textarea[name='message']").first
-                body_summary = "\n".join(f"- {it.title}" for it in batch)
+                # On3 Profile Posts enforces a strict 420-character message limit!
+                short_titles = "; ".join(it.title[:45] for it in batch[:5])
+                body_summary = (f"Guides: {short_titles}")[:380]
 
                 try:
-                    editor.wait_for(state="visible", timeout=12000)
+                    editor.wait_for(state="visible", timeout=10000)
                 except Exception:
                     pass
 
@@ -235,6 +260,17 @@ class On3BoardsPlugin:
                         submit_btn.click()
                         log("  Clicked Post — finalizing PDF URLs ...")
                         time.sleep(3.5)
+                        for err_sel in (".overlay-content .blockMessage--error", ".flashMessage--error", ".blockMessage--error"):
+                            try:
+                                err_loc = page.locator(err_sel).first
+                                if err_loc.is_visible():
+                                    err_txt = err_loc.inner_text(timeout=1500).strip()
+                                    if err_txt:
+                                        raise RuntimeError(f"On3 post error: {err_txt}")
+                            except RuntimeError:
+                                raise
+                            except Exception:
+                                pass
                         posted_pairs = self._extract_attachment_urls(page)
                         if len(posted_pairs) >= len(batch):
                             att_pairs = posted_pairs

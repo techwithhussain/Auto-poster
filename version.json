@@ -1,5 +1,5 @@
 {
-  "version": "1.4.10",
+  "version": "1.4.11",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Hotfix: On3 Boards waits for Froala editor & auto-detects your own profile via /boards/account/."
+  "notes": "Hotfix: On3 Boards auto-clicks Write something placeholder & respects 420-char message limit."
 }
