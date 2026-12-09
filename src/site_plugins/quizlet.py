@@ -213,17 +213,21 @@ class QuizletPlugin:
             editor.click()
 
         exact_content = f"{item.title}\n\n{item.description}"
-        editor.evaluate(
-            """(el, text) => {
-            el.focus();
-            const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const paras = text.split(/\\n\\s*\\n/).map(p => p.trim()).filter(Boolean);
-            el.innerHTML = paras.map(p => '<p>' + esc(p).replace(/\\n/g, '<br>') + '</p>').join('');
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-        }""",
-            exact_content,
-        )
+        paragraphs = [p.strip() for p in exact_content.split("\n\n") if p.strip()]
+        if not paragraphs:
+            paragraphs = [exact_content]
+
+        for p_idx, para in enumerate(paragraphs):
+            if p_idx > 0:
+                page.keyboard.press("Enter")
+                page.keyboard.press("Enter")
+            editor.evaluate(
+                """(el, chunk) => {
+                el.focus();
+                document.execCommand('insertText', false, chunk);
+            }""",
+                para,
+            )
         time.sleep(1.5)
         log(f"  ✓ Exact content pasted ({len(exact_content):,} chars)")
 
@@ -242,6 +246,15 @@ class QuizletPlugin:
                 time.sleep(3)
         except Exception as exc:
             log(f"  [!] Done button issue: {exc}")
+
+        try:
+            body_after = page.inner_text("body").lower()
+            if "all content here has been removed" in body_after:
+                raise RuntimeError("Quizlet editor cleared content after save — please retry")
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
 
         return study_guide_url
 

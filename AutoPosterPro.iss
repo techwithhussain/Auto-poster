@@ -1,7 +1,7 @@
 ; Inno Setup Script for AutoPoster Pro
 [Setup]
 AppName=AutoPoster Pro
-AppVersion=1.4.7
+AppVersion=1.4.8
 AppPublisher=AutoPoster Pro
 DefaultDirName={localappdata}\AutoPoster Pro
 DefaultGroupName=AutoPoster Pro
