@@ -100,7 +100,7 @@ class On3BoardsPlugin:
             const out = [];
             for (const a of links) {
                 const href = a.href;
-                if (!href || seen.has(href)) continue;
+                if (!href || href.includes('/attachments/upload') || seen.has(href)) continue;
                 seen.add(href);
                 const container = a.closest(".attachment, .file, li") || a.parentElement;
                 const label = (container ? container.innerText : a.innerText || "").trim();
@@ -198,6 +198,8 @@ class On3BoardsPlugin:
                     page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
                     time.sleep(2)
 
+                before_urls = {href for _, href in self._extract_attachment_urls(page)}
+
                 # On3 lazy-initializes Froala only after clicking the Write something placeholder / form
                 form_loc = page.locator("form[action*='profile-posts'], .js-quickReply").first
                 try:
@@ -276,13 +278,22 @@ class On3BoardsPlugin:
                             except Exception:
                                 pass
                         posted_pairs = self._extract_attachment_urls(page)
-                        if len(posted_pairs) >= len(batch):
-                            att_pairs = posted_pairs
+                        new_pairs = [(lbl, u) for lbl, u in posted_pairs if u not in before_urls]
+                        if len(new_pairs) >= len(batch):
+                            att_pairs = new_pairs
+                        elif posted_pairs:
+                            att_pairs = [p for p in posted_pairs if p[1] not in before_urls] or posted_pairs
 
                     for idx_b, (item, pdf_p) in enumerate(zip(batch, pdf_paths)):
                         pdf_url = ""
+                        slug_hint = pdf_p.stem.lower().replace(" ", "-").replace("_", "-")[:18]
                         for label, href in att_pairs:
-                            if pdf_p.name.lower() in label.lower() or pdf_p.stem.lower() in label.lower():
+                            low_h = href.lower()
+                            if (
+                                pdf_p.name.lower() in label.lower()
+                                or pdf_p.stem.lower() in label.lower()
+                                or (slug_hint and slug_hint in low_h)
+                            ):
                                 pdf_url = href
                                 break
                         if not pdf_url and idx_b < len(att_pairs):
