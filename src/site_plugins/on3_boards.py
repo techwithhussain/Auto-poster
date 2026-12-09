@@ -207,7 +207,11 @@ class On3BoardsPlugin:
                     pass
 
                 for trigger_sel in (
+                    ".editorPlaceholder .input",
+                    ".editorPlaceholder",
+                    "span.u-muted:has-text('Update your status')",
                     "span.fr-placeholder",
+                    "textarea[placeholder*='Update your status']",
                     "textarea[placeholder*='Write something']",
                     "textarea[name='message']",
                     "div.fr-element.fr-view[contenteditable='true']",

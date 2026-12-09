@@ -1,5 +1,5 @@
 {
-  "version": "1.4.11",
+  "version": "1.4.12",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Hotfix: On3 Boards auto-clicks Write something placeholder & respects 420-char message limit."
+  "notes": "Hotfix: On3 Boards clicks .editorPlaceholder ('Update your status...') to open Froala editor."
 }
