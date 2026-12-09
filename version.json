@@ -1,5 +1,5 @@
 {
-  "version": "1.4.13",
+  "version": "1.4.14",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Hotfix: On3 Boards excludes /attachments/upload button & saves exact live PDF URLs."
+  "notes": "Upgraded Teach New Website: supports dropdowns, checkboxes, Local Folder PDFs, AJAX URL/PDF capture & separated Find Form UI."
 }

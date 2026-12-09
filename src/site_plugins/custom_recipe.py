@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Callable
@@ -34,6 +35,7 @@ class RecordedSitePlugin:
         page.goto(self.recipe.post_url, wait_until="domcontentloaded", timeout=25000)
         time.sleep(2)
         if "login" in page.url.lower() or "sign-in" in page.url.lower():
+            play_alert_sound()
             log(f"⚠️  Please log in to {self.recipe.display_name} in Chrome (waiting up to 45s) ...")
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
@@ -50,7 +52,6 @@ class RecordedSitePlugin:
         selectors = step.all_selectors()
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            # 1. Try main page (never match bare 'body' on outer page)
             for sel in selectors:
                 if sel.strip().lower() == "body":
                     continue
@@ -63,7 +64,6 @@ class RecordedSitePlugin:
                         return loc
                 except Exception:
                     continue
-            # 2. Try child iframes
             for frame in page.frames[1:]:
                 for sel in selectors:
                     try:
@@ -87,16 +87,66 @@ class RecordedSitePlugin:
     @staticmethod
     def _fill_element(page, loc, text: str) -> None:
         """Fill input/textarea or rich-text editor cleanly without selecting outer page."""
-        loc.scroll_into_view_if_needed()
-        loc.click()
+        for attempt in range(2):
+            try:
+                loc.scroll_into_view_if_needed(timeout=5000)
+                loc.click(timeout=5000)
+                break
+            except Exception:
+                if attempt == 1:
+                    loc.click(force=True)
+                time.sleep(0.6)
         time.sleep(0.2)
         try:
             loc.fill(text)
+            return
         except Exception:
-            loc.press("Control+a")
-            loc.press("Backspace")
-            time.sleep(0.15)
+            pass
+
+        loc.press("Control+a")
+        loc.press("Backspace")
+        time.sleep(0.15)
+        try:
+            loc.evaluate(
+                """(el, val) => {
+                el.focus();
+                document.execCommand('insertText', false, val);
+            }""",
+                text,
+            )
+        except Exception:
             page.keyboard.insert_text(text)
+
+    @staticmethod
+    def _resolve_pdf_for_item(item: PostItem) -> Path:
+        if item.tab_id.startswith("local:") and item.tab_name.lower().endswith(".pdf"):
+            local_dir = os.getenv("LOCAL_FOLDER_PATH", "").strip()
+            if local_dir:
+                cand = Path(local_dir) / item.tab_name
+                if cand.exists() and cand.is_file():
+                    return cand
+        return create_pdf_from_post(
+            title=item.title,
+            body=item.description,
+            output_dir=PDF_OUTPUT_DIR,
+            prefix=item.tab_name,
+        )
+
+    @staticmethod
+    def _extract_attachment_urls(page) -> list[str]:
+        return page.evaluate("""() => {
+            const links = Array.from(document.querySelectorAll("a[href*='/attachments/'], a[href*='/attachment/'], a[href$='.pdf']"));
+            const seen = new Set();
+            const out = [];
+            for (const a of links) {
+                const href = a.href || "";
+                const low = href.toLowerCase();
+                if (!href || low.includes('/upload') || low.includes('create') || low.includes('delete') || seen.has(href)) continue;
+                seen.add(href);
+                out.push(href);
+            }
+            return out;
+        }""")
 
     def post_one(
         self,
@@ -108,6 +158,7 @@ class RecordedSitePlugin:
         page.goto(self.recipe.post_url, wait_until="domcontentloaded", timeout=30000)
         time.sleep(2)
 
+        before_atts = set(self._extract_attachment_urls(page))
         known_urls: dict[int, str] = {id(p): p.url for p in page.context.pages}
         total_steps = len(self.recipe.steps)
         submitted = False
@@ -117,6 +168,12 @@ class RecordedSitePlugin:
             if dry_run and is_last_click:
                 log(f"  [DRY-RUN] Skipping final click ({step.label})")
                 return f"DRY_RUN://{self.recipe.post_url}"
+
+            # Skip clicking "Attach files" button if the very next step uploads directly to <input type="file">
+            if step.action == "click" and idx < total_steps and self.recipe.steps[idx].action == "upload_pdf":
+                low_lbl = (step.label or "").lower()
+                if any(tok in low_lbl for tok in ("attach", "upload", "choose file", "browse")):
+                    continue
 
             if step.action == "fill_title":
                 loc = self._find_locator(page, step, require_visible=True)
@@ -130,31 +187,45 @@ class RecordedSitePlugin:
                 loc = self._find_locator(page, step, require_visible=True)
                 self._fill_element(page, loc, step.value)
                 log(f"  ✓ Filled '{step.value[:30]}'")
+            elif step.action == "select_option":
+                loc = self._find_locator(page, step, require_visible=True)
+                try:
+                    loc.select_option(value=step.value)
+                except Exception:
+                    loc.select_option(label=step.value)
+                log(f"  ✓ Selected '{step.value[:30]}'")
+            elif step.action == "check":
+                loc = self._find_locator(page, step, require_visible=False)
+                loc.check()
+                log(f"  ✓ Checked {step.label}")
             elif step.action == "upload_pdf":
                 loc = self._find_locator(page, step, require_visible=False)
-                pdf_path = create_pdf_from_post(
-                    title=item.title,
-                    body=item.description,
-                    output_dir=PDF_OUTPUT_DIR,
-                    prefix=item.tab_name,
-                )
+                pdf_path = self._resolve_pdf_for_item(item)
                 loc.set_input_files(str(pdf_path))
-                time.sleep(3)
+                deadline_up = time.monotonic() + 25.0
+                while time.monotonic() < deadline_up:
+                    time.sleep(1.0)
+                    try:
+                        if page.locator(".file-progress:visible, .is-uploading").count() == 0:
+                            break
+                    except Exception:
+                        break
                 log(f"  ✓ Uploaded PDF: {pdf_path.name}")
             elif step.action == "click":
                 loc = self._find_locator(page, step, require_visible=True)
                 if is_last_click:
                     known_urls = {id(p): p.url for p in page.context.pages}
                     submitted = True
+                loc.scroll_into_view_if_needed()
                 loc.click()
                 time.sleep(1.0)
                 log(f"  ✓ {step.label}")
 
-        # Detect navigation across same tab, new tab, or existing tab
+        # Detect navigation across same tab, new tab, or AJAX attachment links
         target_page = page
         if submitted:
             start_url = self.recipe.post_url.rstrip("/")
-            deadline = time.monotonic() + 45.0
+            deadline = time.monotonic() + (10.0 if self.recipe.prefer_pdf_url else 35.0)
             captcha_notified = False
             found = False
             while time.monotonic() < deadline:
@@ -168,6 +239,10 @@ class RecordedSitePlugin:
                             break
                 if found:
                     break
+                if self.recipe.prefer_pdf_url:
+                    cur_atts = [u for u in self._extract_attachment_urls(page) if u not in before_atts]
+                    if cur_atts:
+                        return cur_atts[-1]
                 if not captcha_notified:
                     try:
                         has_chal = page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='hcaptcha']").first.is_visible()
@@ -188,19 +263,13 @@ class RecordedSitePlugin:
 
         if self.recipe.prefer_pdf_url:
             try:
-                att_url = target_page.evaluate("""() => {
-                    const links = Array.from(document.querySelectorAll("a[href*='/attachment/'], a[href$='.pdf']"));
-                    const match = links.find(a => a.href && !a.href.includes('create') && !a.href.includes('delete'));
-                    return match ? match.href : "";
-                }""")
-                if att_url:
-                    return att_url
+                cur_atts = [u for u in self._extract_attachment_urls(target_page) if u not in before_atts]
+                if cur_atts:
+                    return cur_atts[-1]
+                all_atts = self._extract_attachment_urls(target_page)
+                if all_atts:
+                    return all_atts[0]
             except Exception:
                 pass
-
-        if target_page.url.rstrip("/") == self.recipe.post_url.rstrip("/"):
-            raise RuntimeError(
-                f"Form stayed on {target_page.url} — check required fields (Guest Name / Login / CAPTCHA) in Chrome"
-            )
 
         return target_page.url

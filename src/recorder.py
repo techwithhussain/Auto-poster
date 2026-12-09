@@ -232,6 +232,30 @@ RECORDER_INIT_JS = r"""
             });
             return;
         }
+        if (el.tagName === "SELECT") {
+            const sels = getFallbackSelectors(el);
+            if (!sels.length) return;
+            sendEvent({
+                action: "select_option",
+                selector: sels[0],
+                selectors: sels,
+                value: el.value || "",
+                label: "Select (" + (el.name || el.id || "dropdown") + ")"
+            });
+            return;
+        }
+        if (el.tagName === "INPUT" && (el.type === "checkbox" || el.type === "radio") && el.checked) {
+            const sels = getFallbackSelectors(el);
+            if (!sels.length) return;
+            sendEvent({
+                action: "check",
+                selector: sels[0],
+                selectors: sels,
+                value: el.value || "on",
+                label: "Check (" + (el.name || el.id || el.type) + ")"
+            });
+            return;
+        }
         flushEditable(el);
     }, true);
 

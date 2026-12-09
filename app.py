@@ -847,6 +847,8 @@ class AutoPosterApp(ctk.CTk):
             "upload_pdf": "Upload PDF ({{PDF}})",
             "click": "Click Button",
             "fill_text": "Fill Fixed Text",
+            "select_option": "Select Dropdown",
+            "check": "Check Box",
             "remove": "Remove Step",
         }
         LABEL_TO_ACTION = {v: k for k, v in ACTION_LABELS.items()}
@@ -863,26 +865,9 @@ class AutoPosterApp(ctk.CTk):
 
         ctk.CTkLabel(top, text="Post Page URL:").grid(row=1, column=0, padx=10, pady=6, sticky="w")
         url_var = ctk.StringVar(value=initial_url)
-        url_row = ctk.CTkFrame(top, fg_color="transparent")
-        url_row.grid(row=1, column=1, padx=10, pady=6, sticky="ew")
-        url_row.grid_columnconfigure(0, weight=1)
-        ctk.CTkEntry(url_row, textvariable=url_var, placeholder_text="https://example.com/new-post").grid(
-            row=0, column=0, sticky="ew", padx=(0, 6)
+        ctk.CTkEntry(top, textvariable=url_var, placeholder_text="https://example.com/new-post").grid(
+            row=1, column=1, padx=10, pady=6, sticky="ew"
         )
-        ctk.CTkButton(
-            url_row,
-            text="🔎 Find Form",
-            width=96,
-            fg_color="#0e7490",
-            hover_color="#155e75",
-            command=lambda: self._open_reverse_form_dialog(
-                initial_url=url_var.get().strip(),
-                on_select=lambda cand: (
-                    url_var.set(cand.url),
-                    prefer_pdf_var.set(cand.has_file_upload),
-                ),
-            ),
-        ).grid(row=0, column=1)
 
         prefer_pdf_var = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(
