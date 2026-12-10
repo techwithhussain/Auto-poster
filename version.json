@@ -1,5 +1,5 @@
 {
-  "version": "1.4.16",
+  "version": "1.4.17",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Quizlet now automatically updates the top Study Guide H1 Title via '... -> Edit title' to match your Google Doc title."
+  "notes": "Added DownAtTheMac Forum (ProBoards) built-in plugin (board 31)."
 }

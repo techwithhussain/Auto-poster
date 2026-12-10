@@ -483,3 +483,11 @@ def test_on3_boards_plugin_registered_and_local_pdf(tmp_path, monkeypatch):
     )
     assert resolved == pdf_file
 
+
+def test_downatthemac_proboards_registered():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "downatthemac_proboards" in plugins
+    assert plugins["downatthemac_proboards"].NEW_THREAD_URL == "https://downatthemac.proboards.com/thread/new/31"
+

@@ -78,6 +78,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
 
     from src.recorder import load_all_recipes
     from src.site_plugins.custom_recipe import RecordedSitePlugin
+    from src.site_plugins.downatthemac_proboards import DownAtTheMacProboardsPlugin
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.goodreads import GoodreadsPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
@@ -100,6 +101,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             StardewValleyForumPlugin(),
             UltimateGuitarPlugin(),
             On3BoardsPlugin(),
+            DownAtTheMacProboardsPlugin(),
         )
     }
 
