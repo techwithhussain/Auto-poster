@@ -155,6 +155,28 @@ class QuizletPlugin:
 
         page.goto(study_guide_url, wait_until="domcontentloaded", timeout=30000)
         time.sleep(3)
+
+        # Update the top Study Guide H1 title via "... -> Edit title" (Quizlet limits title to 60 chars)
+        try:
+            more_btn = page.get_by_role("button", name="more horizontal").last
+            if more_btn.is_visible():
+                more_btn.click()
+                time.sleep(0.7)
+                edit_title_item = page.get_by_text("Edit title", exact=True).first
+                if edit_title_item.is_visible():
+                    edit_title_item.click()
+                    time.sleep(0.7)
+                    title_ta = page.locator("textarea").first
+                    title_ta.wait_for(state="visible", timeout=5000)
+                    max_len = int(title_ta.get_attribute("maxlength") or "60")
+                    clean_title = item.title.strip()[:max_len]
+                    title_ta.fill(clean_title)
+                    title_ta.press("Enter")
+                    time.sleep(1.5)
+                    log(f"  ✓ Updated H1 Title ({len(clean_title)}/{max_len} chars): {clean_title}")
+        except Exception as exc:
+            log(f"  [!] H1 Title edit skipped: {exc}")
+
         page.evaluate("window.scrollTo(0, 400)")
         time.sleep(1)
 

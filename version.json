@@ -1,5 +1,5 @@
 {
-  "version": "1.4.15",
+  "version": "1.4.16",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Hotfix: On3 Boards preserves ?hash=... in live PDF URLs for direct guest download."
+  "notes": "Quizlet now automatically updates the top Study Guide H1 Title via '... -> Edit title' to match your Google Doc title."
 }
