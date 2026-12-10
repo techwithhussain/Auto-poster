@@ -80,18 +80,25 @@ class ProBoardsForumPlugin:
             page.goto(self.NEW_THREAD_URL, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
 
-        # Fill Guest Name if guest posting is enabled
+        # Fill Guest Name if guest posting is enabled (same title as subject, respecting maxlength)
         if self.GUEST_MODE:
             guest_input = page.locator("input[name='created_by_guest_name']").first
             if guest_input.is_visible():
-                guest_name = _two_words_no_space()
+                max_len = 100
+                try:
+                    ml_attr = guest_input.get_attribute("maxlength")
+                    if ml_attr and ml_attr.isdigit() and int(ml_attr) > 0:
+                        max_len = int(ml_attr)
+                except Exception:
+                    pass
+                guest_name = item.title.strip()[:max_len] or _two_words_no_space()
                 guest_input.click()
                 guest_input.fill(guest_name)
                 time.sleep(0.2)
                 log(f"  Filled Guest Name: {guest_name}")
 
         # Fill Subject (ProBoards subject max length is 100 chars)
-        subject_text = _two_words_no_space(item.title) if self.GUEST_MODE else item.title[:100]
+        subject_text = item.title.strip()[:100]
         subject_input = page.locator("input[name='subject']").first
         subject_input.wait_for(state="visible", timeout=15000)
         subject_input.click()
@@ -131,11 +138,11 @@ class ProBoardsForumPlugin:
         while "/thread/new/" in page.url and time.monotonic() < deadline:
             if not captcha_notified:
                 try:
-                    if page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[src*='hcaptcha']").first.is_visible():
+                    if page.locator("iframe[src*='recaptcha'], iframe[src*='hcaptcha']").first.is_visible():
                         captcha_notified = True
-                        deadline = max(deadline, time.monotonic() + 60.0)
+                        deadline = max(deadline, time.monotonic() + 90.0)
                         play_alert_sound()
-                        log("  ⚠️ CAPTCHA visible in Chrome — solve it there (waiting 60s) ...")
+                        log("  ⚠️ CAPTCHA visible in Chrome — solve it & click Submit (waiting 90s) ...")
                 except Exception:
                     pass
             time.sleep(0.5)

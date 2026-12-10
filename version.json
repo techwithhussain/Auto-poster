@@ -1,5 +1,5 @@
 {
-  "version": "1.4.17",
+  "version": "1.4.18",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added DownAtTheMac Forum (ProBoards) built-in plugin (board 31)."
+  "notes": "ProBoards Guest Name & Subject now use the full original title, plus improved reCAPTCHA wait alert."
 }
