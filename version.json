@@ -1,5 +1,6 @@
 {
-  "version": "1.4.19",
+  "version": "1.4.20",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "New colourful responsive UI: sidebar menu, step cards (Website, Content, Options), coloured stat tiles, green/red Start-Stop buttons and colour-coded activity log with Errors filter. Works on small and large screens."
+  "notes": "New colourful responsive UI for the installed app (sidebar menu, step cards, coloured stat tiles, colour-coded log). Update installs the new Setup automatically.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.20/AutoPosterPro_Setup.exe"
 }
