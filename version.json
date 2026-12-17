@@ -1,5 +1,5 @@
 {
-  "version": "1.4.18",
+  "version": "1.4.19",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "ProBoards Guest Name & Subject now use the full original title, plus improved reCAPTCHA wait alert."
+  "notes": "New colourful responsive UI: sidebar menu, step cards (Website, Content, Options), coloured stat tiles, green/red Start-Stop buttons and colour-coded activity log with Errors filter. Works on small and large screens."
 }

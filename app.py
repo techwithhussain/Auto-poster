@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import tkinter
 import webbrowser
 from pathlib import Path
 from tkinter import filedialog
@@ -87,6 +88,112 @@ def find_chrome_exe() -> str | None:
     return None
 
 
+# ── Colourful theme (light, dark) pairs ──
+FONT = "Segoe UI"
+C_BG = ("#f3f4fb", "#0e1120")
+C_CARD = ("#ffffff", "#171b2f")
+C_FIELD = ("#f5f6fb", "#10142a")
+C_BORDER = ("#e2e5f1", "#262b45")
+C_HOVER = ("#e8eaf6", "#222844")
+C_TEXT = ("#1b1e2e", "#e8eaf6")
+C_MUTED = ("#6b7090", "#8f94b8")
+C_HEADER = ("#6d28d9", "#4c1d95")
+
+# Solid colour: (base, hover)
+PALETTE = {
+    "blue": ("#2563eb", "#1d4ed8"),
+    "violet": ("#7c3aed", "#6d28d9"),
+    "magenta": ("#db2777", "#be185d"),
+    "aqua": ("#0891b2", "#0e7490"),
+    "green": ("#16a34a", "#15803d"),
+    "red": ("#dc2626", "#b91c1c"),
+    "amber": ("#d97706", "#b45309"),
+    "orange": ("#ea580c", "#c2410c"),
+}
+
+# Soft tint: (background, foreground), each a (light, dark) pair
+TINTS = {
+    "blue": (("#dbeafe", "#172554"), ("#1d4ed8", "#93c5fd")),
+    "violet": (("#ede9fe", "#2e1065"), ("#6d28d9", "#c4b5fd")),
+    "magenta": (("#fce7f3", "#500724"), ("#be185d", "#f9a8d4")),
+    "aqua": (("#cffafe", "#083344"), ("#0e7490", "#67e8f9")),
+    "green": (("#dcfce7", "#052e16"), ("#15803d", "#86efac")),
+    "red": (("#fee2e2", "#450a0a"), ("#b91c1c", "#fca5a5")),
+    "amber": (("#fef3c7", "#451a03"), ("#b45309", "#fcd34d")),
+    "orange": (("#ffedd5", "#431407"), ("#c2410c", "#fdba74")),
+}
+
+LOG_TAG_COLORS = {
+    "time": ("#9ca3af", "#5b6082"),
+    "text": ("#1b1e2e", "#d6d9ee"),
+    "ok": ("#15803d", "#4ade80"),
+    "err": ("#b91c1c", "#f87171"),
+    "warn": ("#b45309", "#fbbf24"),
+    "info": ("#1d4ed8", "#93c5fd"),
+}
+
+
+class NavItem(ctk.CTkFrame):
+    """Sidebar entry: coloured icon tile + label; collapses to icon-only on narrow windows."""
+
+    def __init__(self, master, glyph: str, text: str, color: str, command, active: bool = False) -> None:
+        super().__init__(master, fg_color=TINTS["violet"][0] if active else "transparent", corner_radius=10)
+        self._command = command
+        self._enabled = True
+        self._text = text
+        tint, fg = TINTS[color]
+        self._icon = ctk.CTkLabel(
+            self, text=glyph, width=30, height=30, corner_radius=8,
+            fg_color=PALETTE[color][0] if active else tint,
+            text_color="#ffffff" if active else fg,
+            font=ctk.CTkFont(family=FONT, size=15, weight="bold"),
+        )
+        self._icon.pack(side="left", padx=(6, 8), pady=4)
+        self._label = ctk.CTkLabel(
+            self, text=text, anchor="w", text_color=C_TEXT,
+            font=ctk.CTkFont(family=FONT, size=13, weight="bold" if active else "normal"),
+        )
+        self._label.pack(side="left", fill="x", expand=True)
+        self._active = active
+        cursor = "hand2" if command else "arrow"
+        tkinter.Frame.configure(self, cursor=cursor)
+        for w in (self._icon, self._label):
+            w.configure(cursor=cursor)
+        for w in (self, self._icon, self._label):
+            w.bind("<Button-1>", self._on_click)
+            w.bind("<Enter>", self._on_enter)
+            w.bind("<Leave>", self._on_leave)
+
+    def _on_click(self, _event=None) -> None:
+        if self._enabled and self._command:
+            self._command()
+
+    def _on_enter(self, _event=None) -> None:
+        if self._enabled and not self._active and self._command:
+            super().configure(fg_color=C_HOVER)
+
+    def _on_leave(self, _event=None) -> None:
+        if not self._active:
+            super().configure(fg_color="transparent")
+
+    def set_compact(self, compact: bool) -> None:
+        if compact:
+            self._label.pack_forget()
+            self._icon.pack_configure(padx=(9, 9))
+        else:
+            self._icon.pack_configure(padx=(6, 8))
+            self._label.pack(side="left", fill="x", expand=True)
+
+    def configure(self, require_redraw: bool = False, **kwargs) -> None:  # type: ignore[override]
+        state = kwargs.pop("state", None)
+        if state is not None:
+            self._enabled = state != "disabled"
+            self._label.configure(text_color=C_TEXT if self._enabled else C_MUTED)
+            self._icon.configure(cursor="hand2" if self._enabled and self._command else "arrow")
+        if kwargs:
+            super().configure(require_redraw=require_redraw, **kwargs)
+
+
 class AutoPosterApp(ctk.CTk):
     """Main Desktop GUI for AutoPoster Pro."""
 
@@ -99,8 +206,8 @@ class AutoPosterApp(ctk.CTk):
         ctk.set_default_color_theme("blue")
 
         self.title(f"AutoPoster Pro {self.app_version} — Multi-Site Content Automation")
-        self.geometry("980x760")
-        self.minsize(880, 680)
+        self.geometry("1180x780")
+        self.minsize(760, 600)
         if LOGO_ICO.exists():
             try:
                 self.iconbitmap(str(LOGO_ICO))
@@ -123,12 +230,18 @@ class AutoPosterApp(ctk.CTk):
         self.after(30000, self._periodic_license_check)
 
     def _build_ui(self) -> None:
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(3, weight=1)
+        self.configure(fg_color=C_BG)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(1, weight=1)
 
-        # ── 1. Header ──
-        header = ctk.CTkFrame(self, corner_radius=10)
-        header.grid(row=0, column=0, padx=16, pady=(14, 8), sticky="ew")
+        self._compact_nav: bool | None = None
+        self._layout_job: str | None = None
+        self._log_lines: list[tuple[str, str, str]] = []
+        self._log_filter = "All"
+
+        # ── 1. Header (purple band) ──
+        header = ctk.CTkFrame(self, corner_radius=0, fg_color=C_HEADER, height=58)
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
         header.grid_columnconfigure(1, weight=1)
 
         self.logo_img = None
@@ -137,316 +250,539 @@ class AutoPosterApp(ctk.CTk):
                 from PIL import Image
 
                 pil_img = Image.open(LOGO_PNG)
-                self.logo_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(34, 34))
+                self.logo_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(30, 30))
             except Exception:
                 self.logo_img = None
 
-        title_lbl = ctk.CTkLabel(
-            header,
-            text=f"  AutoPoster Pro  {self.app_version}" if self.logo_img else f"AutoPoster Pro  {self.app_version}",
+        brand = ctk.CTkFrame(header, fg_color="transparent")
+        brand.grid(row=0, column=0, padx=(16, 8), pady=10, sticky="w")
+        ctk.CTkLabel(
+            brand,
+            text="  AutoPoster Pro" if self.logo_img else "🚀 AutoPoster Pro",
             image=self.logo_img,
             compound="left",
-            font=ctk.CTkFont(size=20, weight="bold"),
-        )
-        title_lbl.grid(row=0, column=0, padx=16, pady=10, sticky="w")
+            text_color="#ffffff",
+            font=ctk.CTkFont(family=FONT, size=19, weight="bold"),
+        ).pack(side="left")
+        ctk.CTkLabel(
+            brand,
+            text=f" {self.app_version} ",
+            fg_color=("#ede9fe", "#2e1065"),
+            text_color=("#5b21b6", "#ddd6fe"),
+            corner_radius=10,
+            font=ctk.CTkFont(family=FONT, size=11, weight="bold"),
+        ).pack(side="left", padx=(10, 0))
 
         self.sec_badge = ctk.CTkLabel(
             header,
             text="Checking security...",
-            font=ctk.CTkFont(size=12),
-            text_color="#94a3b8",
+            fg_color=("#7c3aed", "#4c1d95"),
+            corner_radius=12,
+            text_color="#e9d5ff",
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
         )
-        self.sec_badge.grid(row=0, column=1, padx=10, pady=12, sticky="e")
+        self.sec_badge.grid(row=0, column=1, padx=8, pady=12, sticky="e", ipadx=8)
 
         self.update_btn = ctk.CTkButton(
             header,
             text="Check Update",
-            width=105,
-            height=28,
-            fg_color="#334155",
+            width=112,
+            height=30,
+            corner_radius=8,
+            fg_color=("#7c3aed", "#6d28d9"),
+            hover_color=("#8b5cf6", "#7c3aed"),
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
             command=self._check_update_clicked,
         )
-        self.update_btn.grid(row=0, column=2, padx=(4, 6), pady=12, sticky="e")
+        self.update_btn.grid(row=0, column=2, padx=4, pady=12, sticky="e")
 
         self.theme_switch = ctk.CTkSegmentedButton(
             header,
             values=["Dark", "Light"],
-            command=lambda val: ctk.set_appearance_mode(val.lower()),
+            command=self._on_theme_changed,
             width=110,
+            height=30,
+            fg_color=("#5b21b6", "#3b0764"),
+            selected_color=("#a78bfa", "#7c3aed"),
+            selected_hover_color=("#8b5cf6", "#6d28d9"),
+            unselected_color=("#5b21b6", "#3b0764"),
+            unselected_hover_color=("#6d28d9", "#4c1d95"),
+            text_color="#ffffff",
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
         )
         self.theme_switch.set("Dark")
-        self.theme_switch.grid(row=0, column=3, padx=(4, 14), pady=12, sticky="e")
+        self.theme_switch.grid(row=0, column=3, padx=(4, 16), pady=12, sticky="e")
 
-        # ── 2. Configuration Card ──
-        cfg = ctk.CTkFrame(self, corner_radius=10)
-        cfg.grid(row=1, column=0, padx=16, pady=6, sticky="ew")
-        cfg.grid_columnconfigure(1, weight=1)
+        # ── 2. Sidebar ──
+        self.sidebar = ctk.CTkFrame(self, corner_radius=0, fg_color=C_CARD, border_width=0, width=200)
+        self.sidebar.grid(row=1, column=0, sticky="nsw")
+        self.sidebar.grid_propagate(False)
+        self.sidebar.grid_columnconfigure(0, weight=1)
 
-        # Website Dropdown
-        ctk.CTkLabel(cfg, text="Target Website:", font=ctk.CTkFont(weight="bold")).grid(
-            row=0, column=0, padx=(16, 10), pady=(14, 6), sticky="w"
+        self._nav_sections: list[ctk.CTkLabel] = []
+        self._nav_items: list[NavItem] = []
+        nav_row = 0
+
+        def section(text: str) -> None:
+            nonlocal nav_row
+            lbl = ctk.CTkLabel(
+                self.sidebar,
+                text=text.upper(),
+                anchor="w",
+                text_color=C_MUTED,
+                font=ctk.CTkFont(family=FONT, size=10, weight="bold"),
+            )
+            lbl.full_text = text.upper()  # type: ignore[attr-defined]
+            lbl.grid(row=nav_row, column=0, padx=18, pady=(14 if nav_row else 12, 2), sticky="ew")
+            self._nav_sections.append(lbl)
+            nav_row += 1
+
+        def item(glyph: str, text: str, color: str, command, active: bool = False) -> NavItem:
+            nonlocal nav_row
+            nav = NavItem(self.sidebar, glyph, text, color, command, active=active)
+            nav.grid(row=nav_row, column=0, padx=8, pady=1, sticky="ew")
+            self._nav_items.append(nav)
+            nav_row += 1
+            return nav
+
+        section("Posting")
+        item("▶", "Single site", "violet", None, active=True)
+        self.multi_btn = item("⧉", "Multi-site blast", "magenta", self._open_multi_blast_dialog)
+        self.verify_btn = item("✓", "Verify links", "aqua", self._verify_links_clicked)
+        section("Tools")
+        self.find_sites_btn = item("⌕", "Find sites (1h)", "blue", self._open_find_sites_dialog)
+        self.find_form_btn = item("☰", "Find form", "orange", self._open_reverse_form_dialog)
+        self.teach_btn = item("+", "Teach website", "green", self._open_teach_dialog)
+        self.index_btn = item("⚡", "Index boost (soon)", "amber", None)
+        self.index_btn.configure(state="disabled")
+
+        self.sidebar.grid_rowconfigure(nav_row, weight=1)
+        self._nav_footer = ctk.CTkLabel(
+            self.sidebar,
+            text=f"AutoPoster Pro {self.app_version}",
+            text_color=C_MUTED,
+            font=ctk.CTkFont(family=FONT, size=11),
         )
+        self._nav_footer.grid(row=nav_row + 1, column=0, padx=12, pady=12, sticky="s")
+
+        # ── 3. Main area ──
+        # Layout: settings cards live in a scrollable panel so nothing is ever cut off;
+        # the status panel (tiles + buttons) and the log sit beside it on wide windows
+        # and below it on narrow ones (see _apply_responsive_layout).
+        main = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+        main.grid(row=1, column=1, sticky="nsew", padx=(14, 16), pady=(12, 14))
+        self.main_area = main
+        self._wide_layout: bool | None = None
+
+        settings = ctk.CTkScrollableFrame(
+            main, fg_color="transparent", corner_radius=0, height=430,
+            scrollbar_button_color=C_BORDER, scrollbar_button_hover_color=C_MUTED,
+        )
+        settings.grid_columnconfigure(0, weight=1)
+        self._settings_panel = settings
+        status = ctk.CTkFrame(main, fg_color="transparent")
+        status.grid_columnconfigure(0, weight=1)
+        self._status_panel = status
+
+        # Card 1 — Website
+        card1, body1 = self._make_card(settings, 0, "1", "Website", "blue")
+        body1.grid_columnconfigure(0, weight=1)
         display_names = list(self.plugin_names.keys())
         self.site_var = ctk.StringVar(value=display_names[0] if display_names else "")
-        site_row = ctk.CTkFrame(cfg, fg_color="transparent")
-        site_row.grid(row=0, column=1, padx=6, pady=(14, 6), sticky="w")
-
         self.site_menu = ctk.CTkOptionMenu(
-            site_row,
+            body1,
             values=display_names,
             variable=self.site_var,
             command=self._on_site_changed,
-            width=250,
+            height=36,
+            corner_radius=8,
+            fg_color=C_FIELD,
+            button_color=PALETTE["blue"][0],
+            button_hover_color=PALETTE["blue"][1],
+            text_color=C_TEXT,
+            dropdown_font=ctk.CTkFont(family=FONT, size=13),
+            font=ctk.CTkFont(family=FONT, size=13),
         )
-        self.site_menu.pack(side="left", padx=(0, 6))
+        self.chrome_btn = self._solid_button(body1, "🌐  Launch Chrome", "blue", self._launch_chrome, width=150)
+        self.del_custom_btn = self._soft_button(body1, "Delete custom", "red", self._delete_custom_site, width=120)
+        self._card1_body = body1
 
-        self.del_custom_btn = ctk.CTkButton(
-            site_row,
-            text="Delete Custom",
-            width=98,
-            fg_color="#475569",
-            hover_color="#991b1b",
-            command=self._delete_custom_site,
-        )
-        self.del_custom_btn.pack(side="left", padx=(0, 6))
-
-        self.find_sites_btn = ctk.CTkButton(
-            site_row,
-            text="Find Sites (1h)",
-            width=105,
-            fg_color="#0284c7",
-            hover_color="#0369a1",
-            command=self._open_find_sites_dialog,
-        )
-        self.find_sites_btn.pack(side="left", padx=(0, 6))
-
-        self.find_form_btn = ctk.CTkButton(
-            site_row,
-            text="Find Form",
-            width=90,
-            fg_color="#0e7490",
-            hover_color="#155e75",
-            command=self._open_reverse_form_dialog,
-        )
-        self.find_form_btn.pack(side="left")
-
-        self.teach_btn = ctk.CTkButton(
-            cfg,
-            text="+ Teach Website",
-            width=125,
-            fg_color="#7c3aed",
-            hover_color="#6d28d9",
-            command=self._open_teach_dialog,
-        )
-        self.teach_btn.grid(row=0, column=2, padx=(6, 16), pady=(14, 6))
-
-        # Content Source Selector (Google Doc stays default & untouched)
-        ctk.CTkLabel(cfg, text="Content Source:", font=ctk.CTkFont(weight="bold")).grid(
-            row=1, column=0, padx=(16, 10), pady=6, sticky="w"
-        )
-        src_row = ctk.CTkFrame(cfg, fg_color="transparent")
-        src_row.grid(row=1, column=1, columnspan=2, padx=6, pady=6, sticky="ew")
+        # Card 2 — Content
+        card2, body2 = self._make_card(settings, 1, "2", "Content", "violet")
+        body2.grid_columnconfigure(1, weight=1)
+        head2 = card2.header_right  # type: ignore[attr-defined]
 
         self.source_mode_var = ctk.StringVar(value="Google Doc")
+        src_row = ctk.CTkFrame(head2, fg_color="transparent")
+        src_row.pack(side="right")
         self.source_seg = ctk.CTkSegmentedButton(
             src_row,
             values=["Google Doc", "Local Folder"],
             variable=self.source_mode_var,
             command=self._on_source_changed,
+            height=28,
+            selected_color=PALETTE["violet"][0],
+            selected_hover_color=PALETTE["violet"][1],
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
         )
-        self.source_seg.pack(side="left", padx=(0, 10))
-
-        self.source_action_btn = ctk.CTkButton(
-            src_row,
-            text="Browse Folder",
-            width=125,
-            fg_color="#0e7490",
-            hover_color="#155e75",
-            command=self._on_source_action,
-        )
+        self.source_action_btn = self._soft_button(src_row, "📁 Browse folder", "aqua", self._on_source_action, width=130)
+        self.source_seg.pack(side="right")
         self.local_folder_var = ctk.StringVar(value=os.getenv("LOCAL_FOLDER_PATH", ""))
 
-        # Google Doc URL / ID (or Local Folder / 1-Template summary)
-        self.doc_lbl = ctk.CTkLabel(cfg, text="Google Doc URL / ID:", font=ctk.CTkFont(weight="bold"))
-        self.doc_lbl.grid(row=2, column=0, padx=(16, 10), pady=6, sticky="w")
+        self.doc_lbl = ctk.CTkLabel(
+            body2, text="Google Doc URL / ID:", anchor="w", text_color=C_MUTED,
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        )
+        self.doc_lbl.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 3))
         self.doc_var = ctk.StringVar(value=os.getenv("GOOGLE_DOC_ID", ""))
-        self.doc_entry = ctk.CTkEntry(
-            cfg,
-            textvariable=self.doc_var,
-            placeholder_text="Paste full Google Doc URL or ID",
-        )
-        self.doc_entry.grid(row=2, column=1, padx=6, pady=6, sticky="ew")
-
-        ctk.CTkButton(cfg, text="Test Access", width=115, command=self._test_access).grid(
-            row=2, column=2, padx=(6, 16), pady=6
-        )
-
-        # Google Sheet URL / ID
-        ctk.CTkLabel(cfg, text="Google Sheet URL / ID:", font=ctk.CTkFont(weight="bold")).grid(
-            row=3, column=0, padx=(16, 10), pady=6, sticky="w"
-        )
-        self.sheet_var = ctk.StringVar(value=os.getenv("GOOGLE_SHEET_ID", ""))
-        self.sheet_entry = ctk.CTkEntry(
-            cfg,
-            textvariable=self.sheet_var,
-            placeholder_text="Paste full Google Sheet URL or ID",
-        )
-        self.sheet_entry.grid(row=3, column=1, padx=6, pady=6, sticky="ew")
-
-        ctk.CTkButton(cfg, text="Open Sheet", width=115, fg_color="#334155", command=self._open_sheet).grid(
-            row=3, column=2, padx=(6, 16), pady=6
-        )
-
-        # Options Row
-        opts = ctk.CTkFrame(cfg, fg_color="transparent")
-        opts.grid(row=4, column=0, columnspan=3, padx=16, pady=(6, 14), sticky="ew")
-
-        ctk.CTkLabel(opts, text="Delay (sec):").pack(side="left", padx=(0, 6))
-        default_plugin = self._current_plugin()
-        self.delay_var = ctk.StringVar(value=str(int(default_plugin.info.default_delay)))
-        ctk.CTkEntry(opts, textvariable=self.delay_var, width=52).pack(side="left", padx=(0, 12))
-
-        ctk.CTkLabel(opts, text="From Tab:").pack(side="left", padx=(0, 4))
-        self.from_tab_var = ctk.StringVar(value="0")
-        ctk.CTkEntry(opts, textvariable=self.from_tab_var, width=48).pack(side="left", padx=(0, 8))
-
-        ctk.CTkLabel(opts, text="To:").pack(side="left", padx=(0, 4))
-        self.to_tab_var = ctk.StringVar(value="0")
-        ctk.CTkEntry(opts, textvariable=self.to_tab_var, width=48).pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(opts, text="(0=All)", text_color="#94a3b8", font=ctk.CTkFont(size=11)).pack(
-            side="left", padx=(0, 12)
-        )
-
-        ctk.CTkLabel(opts, text="Port:").pack(side="left", padx=(0, 4))
-        self.port_var = ctk.StringVar(value="9222")
-        ctk.CTkEntry(opts, textvariable=self.port_var, width=55).pack(side="left", padx=(0, 12))
-
-        self.auto_retry_var = ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(opts, text="Auto-Retry", variable=self.auto_retry_var).pack(side="left", padx=(0, 10))
-
-        self.verify_after_var = ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(opts, text="Verify After", variable=self.verify_after_var).pack(side="left", padx=(0, 10))
-
-        self.sound_var = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(opts, text="Sound", variable=self.sound_var).pack(side="left", padx=(0, 10))
-
-        self.dry_run_var = ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(opts, text="Dry-Run", variable=self.dry_run_var).pack(side="left", padx=(0, 8))
-
-        ctk.CTkButton(opts, text="Save", width=85, fg_color="#0f766e", command=self._save_settings).pack(
-            side="right"
-        )
-
-        # ── 3. Actions & Progress Card ──
-        ctrl = ctk.CTkFrame(self, corner_radius=10)
-        ctrl.grid(row=2, column=0, padx=16, pady=6, sticky="ew")
-        ctrl.grid_columnconfigure(6, weight=1)
-
-        self.chrome_btn = ctk.CTkButton(
-            ctrl,
-            text="1. Launch Chrome",
-            fg_color="#1d4ed8",
-            hover_color="#1e40af",
-            width=145,
-            height=38,
-            command=self._launch_chrome,
-        )
-        self.chrome_btn.grid(row=0, column=0, padx=(16, 6), pady=12)
-
-        self.start_btn = ctk.CTkButton(
-            ctrl,
-            text="2. Start Posting",
-            fg_color="#15803d",
-            hover_color="#166534",
-            width=145,
-            height=38,
-            command=self._start_posting,
-        )
-        self.start_btn.grid(row=0, column=1, padx=6, pady=12)
-
-        self.stop_btn = ctk.CTkButton(
-            ctrl,
-            text="Stop",
-            fg_color="#b91c1c",
-            hover_color="#991b1b",
-            width=90,
-            height=38,
-            state="disabled",
-            command=self._stop_posting,
-        )
-        self.stop_btn.grid(row=0, column=2, padx=6, pady=12)
-
-        self.verify_btn = ctk.CTkButton(
-            ctrl,
-            text="Verify Links",
-            fg_color="#0e7490",
-            hover_color="#155e75",
-            width=105,
-            height=38,
-            command=self._verify_links_clicked,
-        )
-        self.verify_btn.grid(row=0, column=3, padx=6, pady=12)
-
-        self.multi_btn = ctk.CTkButton(
-            ctrl,
-            text="Multi-Site Blast",
-            fg_color="#7c3aed",
-            hover_color="#6d28d9",
-            width=125,
-            height=38,
-            command=self._open_multi_blast_dialog,
-        )
-        self.multi_btn.grid(row=0, column=4, padx=6, pady=12)
-
-        self.index_btn = ctk.CTkButton(
-            ctrl,
-            text="Index Boost (Soon)",
-            fg_color="#475569",
-            width=135,
-            height=38,
-            state="disabled",
-        )
-        self.index_btn.grid(row=0, column=5, padx=6, pady=12)
-
-        self.stats_lbl = ctk.CTkLabel(
-            ctrl,
-            text="Total: -  |  Done: -  |  Pending: -  |  Posted: 0  |  Failed: 0",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        )
-        self.stats_lbl.grid(row=0, column=6, padx=(10, 16), pady=12, sticky="e")
-
-        self.progress_bar = ctk.CTkProgressBar(ctrl, height=12)
-        self.progress_bar.set(0)
-        self.progress_bar.grid(row=1, column=0, columnspan=7, padx=16, pady=(0, 12), sticky="ew")
-
-        # ── 4. Live Log Console ──
-        log_frame = ctk.CTkFrame(self, corner_radius=10)
-        log_frame.grid(row=3, column=0, padx=16, pady=(6, 14), sticky="nsew")
-        log_frame.grid_columnconfigure(0, weight=1)
-        log_frame.grid_rowconfigure(1, weight=1)
+        self.doc_entry = self._entry(body2, self.doc_var, "Paste full Google Doc URL or ID")
+        self.doc_entry.grid(row=1, column=0, columnspan=2, sticky="ew", padx=(0, 8))
+        self._solid_button(body2, "Test access", "violet", self._test_access, width=118).grid(row=1, column=2, sticky="e")
 
         ctk.CTkLabel(
-            log_frame,
-            text="Live Activity Log",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        ).grid(row=0, column=0, padx=14, pady=(10, 4), sticky="w")
+            body2, text="Google Sheet URL / ID (live URLs):", anchor="w", text_color=C_MUTED,
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 3))
+        self.sheet_var = ctk.StringVar(value=os.getenv("GOOGLE_SHEET_ID", ""))
+        self.sheet_entry = self._entry(body2, self.sheet_var, "Paste full Google Sheet URL or ID")
+        self.sheet_entry.grid(row=3, column=0, columnspan=2, sticky="ew", padx=(0, 8))
+        self._soft_button(body2, "📊 Open sheet", "green", self._open_sheet, width=118).grid(row=3, column=2, sticky="e")
 
-        ctk.CTkButton(
-            log_frame,
-            text="Clear Log",
-            width=80,
-            height=24,
-            fg_color="#334155",
-            command=self._clear_log,
-        ).grid(row=0, column=1, padx=14, pady=(10, 4), sticky="e")
+        # Card 3 — Options (reflows on resize)
+        card3, body3 = self._make_card(settings, 2, "3", "Options", "amber")
+        self._solid_button(card3.header_right, "💾 Save", "aqua", self._save_settings, width=84, height=28).pack(  # type: ignore[attr-defined]
+            side="right"
+        )
+        default_plugin = self._current_plugin()
+        self.delay_var = ctk.StringVar(value=str(int(default_plugin.info.default_delay)))
+        self.from_tab_var = ctk.StringVar(value="0")
+        self.to_tab_var = ctk.StringVar(value="0")
+        self.port_var = ctk.StringVar(value="9222")
+        self.auto_retry_var = ctk.BooleanVar(value=False)
+        self.verify_after_var = ctk.BooleanVar(value=False)
+        self.sound_var = ctk.BooleanVar(value=True)
+        self.dry_run_var = ctk.BooleanVar(value=False)
+
+        self._option_widgets = [
+            self._option_field(body3, "Delay (s)", self.delay_var, "orange"),
+            self._option_field(body3, "From tab", self.from_tab_var, "blue"),
+            self._option_field(body3, "To (0=all)", self.to_tab_var, "blue"),
+            self._option_field(body3, "Port", self.port_var, "aqua"),
+            self._option_switch(body3, "Auto-retry", self.auto_retry_var, "violet"),
+            self._option_switch(body3, "Verify after", self.verify_after_var, "aqua"),
+            self._option_switch(body3, "Sound", self.sound_var, "magenta"),
+            self._option_switch(body3, "Dry-run", self.dry_run_var, "amber"),
+        ]
+        self._options_body = body3
+        self._options_cols = 0
+
+        # Stat tiles
+        stats = ctk.CTkFrame(status, fg_color="transparent")
+        stats.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        self._stats_frame = stats
+        self._stat_values: dict[str, ctk.CTkLabel] = {}
+        self._stat_tiles: list[ctk.CTkFrame] = []
+        for name, color in (("Total", "blue"), ("Done", "violet"), ("Pending", "amber"), ("Posted", "green"), ("Failed", "red")):
+            tint, fg = TINTS[color]
+            tile = ctk.CTkFrame(stats, fg_color=tint, corner_radius=12)
+            ctk.CTkLabel(
+                tile, text=name.upper(), text_color=fg, anchor="w", height=20,
+                font=ctk.CTkFont(family=FONT, size=11, weight="bold"),
+            ).pack(side="left", padx=(12, 4), pady=8)
+            val = ctk.CTkLabel(
+                tile, text="-" if name in ("Total", "Done", "Pending") else "0", text_color=fg, anchor="e", height=28,
+                font=ctk.CTkFont(family=FONT, size=20, weight="bold"),
+            )
+            val.pack(side="right", padx=(4, 12), pady=6)
+            self._stat_values[name] = val
+            self._stat_tiles.append(tile)
+        self._stats_cols = 0
+
+        # Actions + progress
+        actions = ctk.CTkFrame(status, fg_color="transparent")
+        actions.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        actions.grid_columnconfigure(2, weight=1)
+        self.start_btn = self._solid_button(actions, "▶  Start posting", "green", self._start_posting, width=170, height=42)
+        self.start_btn.grid(row=0, column=0, padx=(0, 8), sticky="w")
+        self.stop_btn = self._solid_button(actions, "■  Stop", "red", self._stop_posting, width=100, height=42)
+        self.stop_btn.configure(state="disabled")
+        self.stop_btn.grid(row=0, column=1, sticky="w")
+        self.progress_lbl = ctk.CTkLabel(
+            actions, text="Ready", text_color=C_MUTED, anchor="e",
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        )
+        self.progress_lbl.grid(row=0, column=2, sticky="e")
+        self.progress_bar = ctk.CTkProgressBar(
+            actions, height=10, corner_radius=5,
+            fg_color=C_FIELD, progress_color=PALETTE["green"][0],
+        )
+        self.progress_bar.set(0)
+        self.progress_bar.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+
+        # Activity log
+        log_card = ctk.CTkFrame(main, fg_color=C_CARD, corner_radius=14, border_width=1, border_color=C_BORDER)
+        self._log_card = log_card
+        log_card.grid_columnconfigure(0, weight=1)
+        log_card.grid_rowconfigure(1, weight=1)
+        ctk.CTkLabel(
+            log_card, text="▣  Activity log", text_color=PALETTE["violet"][0], anchor="w",
+            font=ctk.CTkFont(family=FONT, size=14, weight="bold"),
+        ).grid(row=0, column=0, padx=14, pady=(10, 4), sticky="w")
+        log_tools = ctk.CTkFrame(log_card, fg_color="transparent")
+        log_tools.grid(row=0, column=1, padx=14, pady=(10, 4), sticky="e")
+        self.log_filter_seg = ctk.CTkSegmentedButton(
+            log_tools,
+            values=["All", "Errors"],
+            command=self._on_log_filter,
+            height=26,
+            selected_color=PALETTE["violet"][0],
+            selected_hover_color=PALETTE["violet"][1],
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        )
+        self.log_filter_seg.set("All")
+        self.log_filter_seg.pack(side="left", padx=(0, 8))
+        self._soft_button(log_tools, "🗑 Clear", "red", self._clear_log, width=78, height=26).pack(side="left")
 
         self.log_box = ctk.CTkTextbox(
-            log_frame,
+            log_card,
             font=ctk.CTkFont(family="Consolas", size=12),
             wrap="word",
             state="disabled",
+            fg_color=C_FIELD,
+            text_color=C_TEXT,
+            corner_radius=10,
         )
-        self.log_box.grid(row=1, column=0, columnspan=2, padx=14, pady=(4, 14), sticky="nsew")
+        self.log_box.grid(row=1, column=0, columnspan=2, padx=12, pady=(4, 12), sticky="nsew")
+        self._apply_log_tag_colors()
+
+        self.bind("<Configure>", self._on_window_resize, add="+")
+        self.after(50, self._apply_responsive_layout)
+
+    # ── UI building helpers ──
+    def _make_card(self, parent, row: int, number: str, title: str, color: str):
+        accent = PALETTE[color][0]
+        card = ctk.CTkFrame(parent, fg_color=C_CARD, corner_radius=14, border_width=1, border_color=C_BORDER)
+        card.grid(row=row, column=0, sticky="ew", pady=(0, 10))
+        card.grid_columnconfigure(0, weight=1)
+        head = ctk.CTkFrame(card, fg_color="transparent")
+        head.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 6))
+        ctk.CTkLabel(
+            head, text=number, width=24, height=24, corner_radius=12, fg_color=accent,
+            text_color="#ffffff", font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        ).pack(side="left")
+        ctk.CTkLabel(
+            head, text=f"  {title}", text_color=C_TEXT,
+            font=ctk.CTkFont(family=FONT, size=14, weight="bold"),
+        ).pack(side="left")
+        right = ctk.CTkFrame(head, fg_color="transparent", height=28)
+        right.pack(side="right", fill="x", expand=True)
+        card.header_right = right  # type: ignore[attr-defined]
+        body = ctk.CTkFrame(card, fg_color="transparent")
+        body.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 12))
+        # Thin coloured accent strip on the left edge of the card
+        ctk.CTkFrame(card, width=4, corner_radius=2, fg_color=accent).place(x=3, rely=0.18, relheight=0.64)
+        return card, body
+
+    def _solid_button(self, parent, text: str, color: str, command, width: int = 120, height: int = 36):
+        base, hover = PALETTE[color]
+        return ctk.CTkButton(
+            parent, text=text, width=width, height=height, corner_radius=8,
+            fg_color=base, hover_color=hover, text_color="#ffffff",
+            text_color_disabled=("#e5e7eb", "#9ca3af"),
+            font=ctk.CTkFont(family=FONT, size=13, weight="bold"), command=command,
+        )
+
+    def _soft_button(self, parent, text: str, color: str, command, width: int = 120, height: int = 36):
+        tint, fg = TINTS[color]
+        return ctk.CTkButton(
+            parent, text=text, width=width, height=height, corner_radius=8,
+            fg_color=tint, hover_color=C_HOVER, text_color=fg,
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"), command=command,
+        )
+
+    def _entry(self, parent, var, placeholder: str):
+        return ctk.CTkEntry(
+            parent, textvariable=var, placeholder_text=placeholder, height=36, corner_radius=8,
+            fg_color=C_FIELD, border_color=C_BORDER, text_color=C_TEXT,
+            font=ctk.CTkFont(family=FONT, size=13),
+        )
+
+    def _option_field(self, parent, label: str, var, color: str):
+        tint, fg = TINTS[color]
+        box = ctk.CTkFrame(parent, fg_color=tint, corner_radius=10)
+        box.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            box, text=label, text_color=fg, anchor="w",
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        ).grid(row=0, column=0, padx=(10, 4), pady=6, sticky="w")
+        ctk.CTkEntry(
+            box, textvariable=var, width=50, height=28, corner_radius=6, justify="center",
+            fg_color=C_CARD, border_color=C_BORDER, text_color=C_TEXT,
+            font=ctk.CTkFont(family=FONT, size=13, weight="bold"),
+        ).grid(row=0, column=1, padx=(0, 6), pady=5, sticky="e")
+        return box
+
+    def _option_switch(self, parent, label: str, var, color: str):
+        tint, fg = TINTS[color]
+        box = ctk.CTkFrame(parent, fg_color=tint, corner_radius=10)
+        ctk.CTkSwitch(
+            box, text=label, variable=var, onvalue=True, offvalue=False,
+            progress_color=PALETTE[color][0], text_color=fg, switch_width=36, switch_height=18,
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        ).pack(fill="x", padx=10, pady=8)
+        return box
+
+    # ── Responsive layout ──
+    def _on_window_resize(self, event) -> None:
+        if event.widget is not self:
+            return
+        if self._layout_job:
+            self.after_cancel(self._layout_job)
+        self._layout_job = self.after(60, self._apply_responsive_layout)
+
+    def _apply_responsive_layout(self) -> None:
+        self._layout_job = None
+        try:
+            scale = float(self._get_window_scaling())
+        except Exception:
+            scale = 1.0
+        # Work in logical (DPI-independent) pixels so 125%/150% Windows scaling behaves the same
+        width = self.winfo_width() / max(scale, 0.5)
+        if width <= 1:
+            return
+
+        compact = width < 1080
+        self.sec_badge.grid() if width >= 900 else self.sec_badge.grid_remove()
+        if compact != self._compact_nav:
+            self._compact_nav = compact
+            self.sidebar.configure(width=64 if compact else 200)
+            for nav in self._nav_items:
+                nav.set_compact(compact)
+            for lbl in self._nav_sections:
+                lbl.configure(text="•" if compact else lbl.full_text)  # type: ignore[attr-defined]
+                lbl.grid_configure(padx=4 if compact else 18)
+            if compact:
+                self._nav_footer.grid_remove()
+            else:
+                self._nav_footer.grid()
+
+        main_w = max(320, width - (64 if compact else 200) - 30)
+
+        # Wide: settings | (tiles + buttons + log)   Narrow: settings / tiles + buttons / log
+        wide = main_w >= 1150
+        if wide != self._wide_layout:
+            self._wide_layout = wide
+            main = self.main_area
+            for w in (self._settings_panel, self._status_panel, self._log_card):
+                w.grid_forget()
+            for i in range(3):
+                main.grid_rowconfigure(i, weight=0, minsize=0)
+                main.grid_columnconfigure(i, weight=0, uniform="")
+            if wide:
+                main.grid_columnconfigure(0, weight=1, uniform="half")
+                main.grid_columnconfigure(1, weight=1, uniform="half")
+                main.grid_rowconfigure(1, weight=1)
+                self._settings_panel.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(0, 12))
+                self._status_panel.grid(row=0, column=1, sticky="ew")
+                self._log_card.grid(row=1, column=1, sticky="nsew")
+            else:
+                main.grid_columnconfigure(0, weight=1)
+                main.grid_rowconfigure(0, weight=3, minsize=150)
+                main.grid_rowconfigure(2, weight=1, minsize=170)
+                self._settings_panel.grid(row=0, column=0, sticky="nsew", pady=(0, 10))
+                self._status_panel.grid(row=1, column=0, sticky="ew")
+                self._log_card.grid(row=2, column=0, sticky="nsew")
+        settings_w = (main_w - 12) / 2 if wide else main_w
+        status_w = settings_w
+
+        # Website card: put buttons under the dropdown on narrow windows
+        body1 = self._card1_body
+        for w in (self.site_menu, self.chrome_btn, self.del_custom_btn):
+            w.grid_forget()
+        if settings_w >= 540:
+            self.site_menu.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+            self.chrome_btn.grid(row=0, column=1, padx=(0, 8))
+            self.del_custom_btn.grid(row=0, column=2)
+        else:
+            self.site_menu.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
+            self.chrome_btn.grid(row=1, column=0, sticky="w")
+            self.del_custom_btn.grid(row=1, column=1, sticky="w", padx=(8, 0))
+        body1.grid_columnconfigure(0, weight=1)
+
+        # Options: 8 / 4 / 2 per row
+        cols = 8 if settings_w >= 1300 else 4 if settings_w >= 560 else 2
+        if cols != self._options_cols:
+            self._options_cols = cols
+            body = self._options_body
+            for c in range(8):
+                body.grid_columnconfigure(c, weight=0, uniform="")
+            for c in range(cols):
+                body.grid_columnconfigure(c, weight=1, uniform="opt")
+            for idx, w in enumerate(self._option_widgets):
+                w.grid_forget()
+                w.grid(row=idx // cols, column=idx % cols, padx=3, pady=3, sticky="ew")
+
+        # Stat tiles: 5 or 3 per row
+        scols = 5 if status_w >= 520 else 3
+        if scols != self._stats_cols:
+            self._stats_cols = scols
+            for c in range(5):
+                self._stats_frame.grid_columnconfigure(c, weight=0, uniform="")
+            for c in range(scols):
+                self._stats_frame.grid_columnconfigure(c, weight=1, uniform="stat")
+            for idx, tile in enumerate(self._stat_tiles):
+                tile.grid_forget()
+                tile.grid(row=idx // scols, column=idx % scols, padx=4, pady=4, sticky="ew")
+
+    def _on_theme_changed(self, value: str) -> None:
+        ctk.set_appearance_mode(value.lower())
+        self.after(50, self._apply_log_tag_colors)
+
+    # ── Log helpers ──
+    def _apply_log_tag_colors(self) -> None:
+        dark = ctk.get_appearance_mode().lower() == "dark"
+        idx = 1 if dark else 0
+        for tag, pair in LOG_TAG_COLORS.items():
+            self.log_box.tag_config(tag, foreground=pair[idx])
+
+    @staticmethod
+    def _classify_log(text: str) -> str:
+        low = text.lower()
+        stripped = text.strip()
+        if stripped.startswith("✗") or "failed" in low or "error" in low:
+            return "err"
+        if any(tok in low for tok in ("captcha", "⚠", "not logged in", "🔐", "bot challenge", "limit", "waiting")):
+            return "warn"
+        if stripped.startswith(("✓", "🆕", "🔑")) or "posted" in low or "-> http" in low:
+            return "ok"
+        if stripped.startswith(("[", "🚀", "🔄", "👤", "🌐")):
+            return "info"
+        return "text"
+
+    def _render_log_line(self, stamp: str, text: str, tag: str) -> None:
+        self.log_box.insert("end", f"{stamp}  ", "time")
+        self.log_box.insert("end", text + "\n", tag)
+
+    def _on_log_filter(self, value: str) -> None:
+        self._log_filter = value
+        self.log_box.configure(state="normal")
+        self.log_box.delete("1.0", "end")
+        for stamp, text, tag in self._log_lines:
+            if value == "All" or tag in ("err", "warn"):
+                self._render_log_line(stamp, text, tag)
+        self.log_box.see("end")
+        self.log_box.configure(state="disabled")
+
+    def _update_stats(self, total, done, pending, posted, failed) -> None:
+        for name, val in (("Total", total), ("Done", done), ("Pending", pending), ("Posted", posted), ("Failed", failed)):
+            self._stat_values[name].configure(text=str(val))
+        if isinstance(pending, int) and pending > 0:
+            finished = posted + failed
+            frac = min(1.0, finished / pending)
+            self.progress_bar.set(frac)
+            self.progress_lbl.configure(text=f"{finished} of {pending} processed  ·  {int(frac * 100)}%")
+        else:
+            self.progress_lbl.configure(text="Nothing pending" if pending == 0 else "Ready")
 
     # ── Helpers ──
     def _current_plugin(self):
@@ -466,10 +802,16 @@ class AutoPosterApp(ctk.CTk):
             self.sec_badge.configure(text=f"⚠️ {msg}", text_color="#f87171")
 
     def _append_log(self, text: str) -> None:
-        self.log_box.configure(state="normal")
-        self.log_box.insert("end", text + "\n")
-        self.log_box.see("end")
-        self.log_box.configure(state="disabled")
+        stamp = time.strftime("%H:%M:%S")
+        tag = self._classify_log(text)
+        self._log_lines.append((stamp, text, tag))
+        if len(self._log_lines) > 5000:
+            self._log_lines = self._log_lines[-4000:]
+        if self._log_filter == "All" or tag in ("err", "warn"):
+            self.log_box.configure(state="normal")
+            self._render_log_line(stamp, text, tag)
+            self.log_box.see("end")
+            self.log_box.configure(state="disabled")
         self._maybe_play_log_sound(text)
 
     def _maybe_play_log_sound(self, text: str) -> None:
@@ -493,6 +835,7 @@ class AutoPosterApp(ctk.CTk):
             play_error_sound()
 
     def _clear_log(self) -> None:
+        self._log_lines.clear()
         self.log_box.configure(state="normal")
         self.log_box.delete("1.0", "end")
         self.log_box.configure(state="disabled")
@@ -508,11 +851,7 @@ class AutoPosterApp(ctk.CTk):
                     self._append_log(str(payload))
                 elif kind == "stats":
                     total, done, pending, posted, failed = payload  # type: ignore[misc]
-                    self.stats_lbl.configure(
-                        text=f"Total: {total}  |  Done: {done}  |  Pending: {pending}  |  Posted: {posted}  |  Failed: {failed}"
-                    )
-                    if pending > 0:
-                        self.progress_bar.set(min(1.0, (posted + failed) / pending))
+                    self._update_stats(total, done, pending, posted, failed)
                 elif kind == "done":
                     self._set_running_ui(False)
                     self._append_log(str(payload))
