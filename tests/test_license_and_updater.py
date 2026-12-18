@@ -544,9 +544,15 @@ def test_shears_foundation_registered(tmp_path, monkeypatch):
     assert resolved == pdf_file
 
     generated = plug._resolve_pdf_for_item(
-        PostItem(tab_id="tab_1", tab_name="Tab 1", title="Shears Test", description="Sample body")
+        PostItem(
+            tab_id="tab_1",
+            tab_name="Tab 1",
+            title="{{24<7- Talk Now}} Emirates Schedule Change: What to Do When Your Flight Moves",
+            description="Sample body with emoji 🛫📞",
+        )
     )
     assert generated.exists() and generated.suffix == ".pdf"
+    assert generated.name == "001_Emirates_Schedule_Change.pdf"
 
 
 

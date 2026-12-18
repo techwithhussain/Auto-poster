@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 from typing import Callable
@@ -30,6 +31,21 @@ class ShearsFoundationPlugin:
 
     CONTACT_URL = "https://shearsfoundation.org/contact"
 
+    def _short_pdf_stem(self, tab_name: str, title: str) -> str:
+        """Build a short, clean filename (e.g. 001_Emirates_Schedule_Change) without cutting words."""
+        clean_title = re.sub(r"^\s*(?:\{\{.*?\}\}|\[.*?\]|【.*?】|\(.*?\))\s*", "", title or "")
+        words = re.findall(r"[A-Za-z0-9]+", clean_title)
+        chosen: list[str] = []
+        for w in words[:4]:
+            candidate = "_".join([*chosen, w])
+            if chosen and len(candidate) > 26:
+                break
+            chosen.append(w)
+        slug = "_".join(chosen)[:26].strip("_") or "document"
+        tab_digits = re.findall(r"\d+", tab_name or "")
+        prefix = f"{int(tab_digits[0]):03d}" if tab_digits else re.sub(r"[^A-Za-z0-9]+", "", tab_name or "")[:6]
+        return f"{prefix}_{slug}" if prefix else slug
+
     def _resolve_pdf_for_item(self, item: PostItem) -> Path:
         if item.tab_id.startswith("local:"):
             local_folder = os.getenv("LOCAL_FOLDER_PATH", "").strip()
@@ -41,7 +57,7 @@ class ShearsFoundationPlugin:
             item.title,
             item.description,
             PDF_OUTPUT_DIR,
-            prefix=item.tab_name,
+            filename_override=self._short_pdf_stem(item.tab_name, item.title),
         )
 
     def _ensure_clean_upload_input(self, page) -> None:

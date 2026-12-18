@@ -38,10 +38,17 @@ def _clean_text(text: str) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\u200b-\u200f\ufeff]", "", text)
 
 
-def create_pdf_from_post(title: str, body: str, output_dir: Path, prefix: str = "") -> Path:
+def create_pdf_from_post(
+    title: str,
+    body: str,
+    output_dir: Path,
+    prefix: str = "",
+    filename_override: str = "",
+) -> Path:
     """Generate a clean PDF file containing `title` and `body` and return its Path."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = _sanitize_filename(f"{prefix}_{title}" if prefix else title)
+    raw_name = filename_override or (f"{prefix}_{title}" if prefix else title)
+    safe_name = _sanitize_filename(raw_name)
     pdf_path = output_dir / f"{safe_name}.pdf"
 
     pdf = FPDF()
@@ -52,8 +59,8 @@ def create_pdf_from_post(title: str, body: str, output_dir: Path, prefix: str = 
     font_name = "Helvetica"
     unicode_mode = False
     for ttf_path in (
-        Path(r"C:\Windows\Fonts\arial.ttf"),
         Path(r"C:\Windows\Fonts\segoeui.ttf"),
+        Path(r"C:\Windows\Fonts\arial.ttf"),
     ):
         if ttf_path.exists():
             try:
@@ -62,6 +69,27 @@ def create_pdf_from_post(title: str, body: str, output_dir: Path, prefix: str = 
                 font_name = "CustomFont"
                 unicode_mode = True
                 break
+            except Exception:
+                pass
+
+    if unicode_mode:
+        fallback_fonts: list[str] = []
+        for idx, fb_path in enumerate(
+            (
+                Path(r"C:\Windows\Fonts\seguiemj.ttf"),
+                Path(r"C:\Windows\Fonts\seguisym.ttf"),
+            )
+        ):
+            if fb_path.exists():
+                try:
+                    fb_name = f"FallbackFont{idx}"
+                    pdf.add_font(fb_name, "", str(fb_path))
+                    fallback_fonts.append(fb_name)
+                except Exception:
+                    pass
+        if fallback_fonts:
+            try:
+                pdf.set_fallback_fonts(fallback_fonts)
             except Exception:
                 pass
 
