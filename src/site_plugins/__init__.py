@@ -77,10 +77,12 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from pathlib import Path
 
     from src.recorder import load_all_recipes
+    from src.site_plugins.britironriders_proboards import BritIronRidersProboardsPlugin
     from src.site_plugins.custom_recipe import RecordedSitePlugin
     from src.site_plugins.downatthemac_proboards import DownAtTheMacProboardsPlugin
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.goodreads import GoodreadsPlugin
+    from src.site_plugins.instagram import InstagramPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
     from src.site_plugins.on3_boards import On3BoardsPlugin
@@ -102,6 +104,8 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             UltimateGuitarPlugin(),
             On3BoardsPlugin(),
             DownAtTheMacProboardsPlugin(),
+            InstagramPlugin(),
+            BritIronRidersProboardsPlugin(),
         )
     }
 

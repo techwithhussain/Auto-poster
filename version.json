@@ -1,6 +1,6 @@
 {
-  "version": "1.4.20",
+  "version": "1.4.21",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "New colourful responsive UI for the installed app (sidebar menu, step cards, coloured stat tiles, colour-coded log). Update installs the new Setup automatically.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.20/AutoPosterPro_Setup.exe"
+  "notes": "Added Instagram (Photo + Caption) with Image/Folder picker and BritIronRiders Forum (ProBoards) plugin.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.21/AutoPosterPro_Setup.exe"
 }

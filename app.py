@@ -448,12 +448,23 @@ class AutoPosterApp(ctk.CTk):
         self.sheet_entry.grid(row=3, column=0, columnspan=2, sticky="ew", padx=(0, 8))
         self._soft_button(body2, "📊 Open sheet", "green", self._open_sheet, width=118).grid(row=3, column=2, sticky="e")
 
+        self.ig_media_lbl = ctk.CTkLabel(
+            body2, text="Instagram Image / Folder:", anchor="w", text_color=C_MUTED,
+            font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        )
+        self.ig_media_var = ctk.StringVar(value=os.getenv("INSTAGRAM_MEDIA_PATH", ""))
+        self.ig_media_entry = self._entry(body2, self.ig_media_var, "Select 1 flyer image (.jpg/.png) or folder of images")
+        self.ig_media_btns = ctk.CTkFrame(body2, fg_color="transparent")
+        self._soft_button(self.ig_media_btns, "🖼 Image", "blue", self._pick_ig_image, width=62).pack(side="left", padx=(0, 4))
+        self._soft_button(self.ig_media_btns, "📁 Folder", "aqua", self._pick_ig_folder, width=66).pack(side="left")
+        default_plugin = self._current_plugin()
+        self._update_instagram_media_visibility(default_plugin.info.key)
+
         # Card 3 — Options (reflows on resize)
         card3, body3 = self._make_card(settings, 2, "3", "Options", "amber")
         self._solid_button(card3.header_right, "💾 Save", "aqua", self._save_settings, width=84, height=28).pack(  # type: ignore[attr-defined]
             side="right"
         )
-        default_plugin = self._current_plugin()
         self.delay_var = ctk.StringVar(value=str(int(default_plugin.info.default_delay)))
         self.from_tab_var = ctk.StringVar(value="0")
         self.to_tab_var = ctk.StringVar(value="0")
@@ -789,9 +800,44 @@ class AutoPosterApp(ctk.CTk):
         key = self.plugin_names[self.site_var.get()]
         return self.plugins[key]
 
+    def _update_instagram_media_visibility(self, site_key: str | None = None) -> None:
+        key = site_key or self._current_plugin().info.key
+        if key == "instagram":
+            self.ig_media_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 3))
+            self.ig_media_entry.grid(row=5, column=0, columnspan=2, sticky="ew", padx=(0, 8))
+            self.ig_media_btns.grid(row=5, column=2, sticky="e")
+        else:
+            self.ig_media_lbl.grid_remove()
+            self.ig_media_entry.grid_remove()
+            self.ig_media_btns.grid_remove()
+
+    def _set_ig_media_path(self, chosen: str) -> None:
+        self.ig_media_var.set(chosen)
+        os.environ["INSTAGRAM_MEDIA_PATH"] = chosen
+        try:
+            set_key(str(ENV_PATH), "INSTAGRAM_MEDIA_PATH", chosen)
+        except Exception:
+            pass
+
+    def _pick_ig_image(self) -> None:
+        chosen = filedialog.askopenfilename(
+            title="Select Instagram Flyer Image",
+            filetypes=[("Image files", "*.jpg *.jpeg *.png *.webp"), ("All files", "*.*")],
+        )
+        if chosen:
+            self._set_ig_media_path(chosen)
+            self._append_log(f"✓ Selected Instagram Image: {chosen}")
+
+    def _pick_ig_folder(self) -> None:
+        chosen = filedialog.askdirectory(title="Select Folder of Instagram Images")
+        if chosen:
+            self._set_ig_media_path(chosen)
+            self._append_log(f"✓ Selected Instagram Image Folder: {chosen}")
+
     def _on_site_changed(self, _value: str) -> None:
         plugin = self._current_plugin()
         self.delay_var.set(str(int(plugin.info.default_delay)))
+        self._update_instagram_media_visibility(plugin.info.key)
         self._append_log(f"Selected site: {plugin.info.display_name} ({plugin.info.notes})")
 
     def _check_security_status(self) -> None:
@@ -1894,6 +1940,9 @@ class AutoPosterApp(ctk.CTk):
             doc_id, sheet_id = update_env_doc_and_sheet(ENV_PATH, self.doc_var.get(), self.sheet_var.get())
             self.doc_var.set(doc_id)
             self.sheet_var.set(sheet_id)
+            ig_media = self.ig_media_var.get().strip()
+            if ig_media:
+                self._set_ig_media_path(ig_media)
             load_dotenv(ENV_PATH, override=True)
             self._append_log(f"✓ Saved .env -> Doc: {doc_id} | Sheet: {sheet_id}")
         except Exception as exc:
@@ -2364,6 +2413,16 @@ class AutoPosterApp(ctk.CTk):
         verify_after = self.verify_after_var.get()
         sound_on = self.sound_var.get()
         plugin = self._current_plugin()
+        if plugin.info.key == "instagram":
+            from src.site_plugins.instagram import resolve_instagram_images
+
+            ig_media = self.ig_media_var.get().strip()
+            self._set_ig_media_path(ig_media)
+            try:
+                resolve_instagram_images(ig_media)
+            except Exception as exc:
+                self._append_log(f"✗ {exc}")
+                return
         self.stop_event.clear()
         self.progress_bar.set(0)
         self._set_running_ui(True)

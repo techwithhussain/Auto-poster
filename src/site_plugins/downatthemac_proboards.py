@@ -70,3 +70,4 @@ class DownAtTheMacProboardsPlugin(ProBoardsForumPlugin):
             return
 
         raise RuntimeError("Not logged in to DownAtTheMac Forum — complete login in Chrome first")
+

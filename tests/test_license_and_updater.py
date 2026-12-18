@@ -491,3 +491,38 @@ def test_downatthemac_proboards_registered():
     assert "downatthemac_proboards" in plugins
     assert plugins["downatthemac_proboards"].NEW_THREAD_URL == "https://downatthemac.proboards.com/thread/new/31"
 
+
+def test_instagram_plugin_and_helpers(tmp_path):
+    from src.site_plugins import get_all_plugins
+    from src.site_plugins.instagram import build_instagram_caption, resolve_instagram_images
+
+    plugins = get_all_plugins()
+    assert "instagram" in plugins
+    assert plugins["instagram"].info.default_delay == 7.0
+
+    img1 = tmp_path / "1.png"
+    img2 = tmp_path / "2.jpg"
+    img10 = tmp_path / "10.webp"
+    (tmp_path / "ignore.txt").write_text("x", encoding="utf-8")
+    for p in (img10, img2, img1):
+        p.write_bytes(b"fake")
+
+    assert resolve_instagram_images(str(img1)) == [img1]
+    assert resolve_instagram_images(str(tmp_path)) == [img1, img2, img10]
+
+    long_body = "word " * 600
+    cap = build_instagram_caption("Airline Office", f"{long_body}\n\n#TravelSupport #Airlines")
+    assert len(cap) <= 2200
+    assert cap.startswith("Airline Office")
+    assert "#TravelSupport #Airlines" in cap
+
+
+def test_britironriders_proboards_registered():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "britironriders_proboards" in plugins
+    assert plugins["britironriders_proboards"].NEW_THREAD_URL == "https://britironriders.proboards.com/thread/new/4"
+
+
+
