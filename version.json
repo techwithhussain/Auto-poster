@@ -1,6 +1,6 @@
 {
-  "version": "1.4.21",
+  "version": "1.4.22",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Instagram (Photo + Caption) with Image/Folder picker and BritIronRiders Forum (ProBoards) plugin.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.21/AutoPosterPro_Setup.exe"
+  "notes": "Added Shears Foundation (PDF Upload) built-in plugin (no login required).",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.22/AutoPosterPro_Setup.exe"
 }

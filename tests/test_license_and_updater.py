@@ -525,4 +525,29 @@ def test_britironriders_proboards_registered():
     assert plugins["britironriders_proboards"].NEW_THREAD_URL == "https://britironriders.proboards.com/thread/new/4"
 
 
+def test_shears_foundation_registered(tmp_path, monkeypatch):
+    from src.site_plugins import get_all_plugins
+    from src.site_plugins.shears_foundation import ShearsFoundationPlugin
+
+    plugins = get_all_plugins()
+    assert "shears_foundation" in plugins
+    assert plugins["shears_foundation"].CONTACT_URL == "https://shearsfoundation.org/contact"
+
+    pdf_file = tmp_path / "sample.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n")
+    monkeypatch.setenv("LOCAL_FOLDER_PATH", str(tmp_path))
+
+    plug = ShearsFoundationPlugin()
+    resolved = plug._resolve_pdf_for_item(
+        PostItem(tab_id="local:sample.pdf", tab_name="sample.pdf", title="Test", description="Body")
+    )
+    assert resolved == pdf_file
+
+    generated = plug._resolve_pdf_for_item(
+        PostItem(tab_id="tab_1", tab_name="Tab 1", title="Shears Test", description="Sample body")
+    )
+    assert generated.exists() and generated.suffix == ".pdf"
+
+
+
 
