@@ -44,6 +44,7 @@ def create_pdf_from_post(
     output_dir: Path,
     prefix: str = "",
     filename_override: str = "",
+    image_path: Path | None = None,
 ) -> Path:
     """Generate a clean PDF file containing `title` and `body` and return its Path."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -109,6 +110,22 @@ def create_pdf_from_post(
             pdf.ln(3)
         else:
             pdf.multi_cell(pdf.epw, 6, clean_line, wrapmode="CHAR")
+
+    if image_path and Path(image_path).is_file():
+        try:
+            from PIL import Image
+
+            with Image.open(image_path) as im:
+                iw, ih = im.size
+            render_w = min(pdf.epw, 155.0)
+            render_h = render_w * (ih / max(1, iw))
+            if pdf.get_y() + 8 + render_h > pdf.page_break_trigger:
+                pdf.add_page()
+            else:
+                pdf.ln(6)
+            pdf.image(str(image_path), x=pdf.l_margin, w=render_w)
+        except Exception:
+            pass
 
     pdf.output(str(pdf_path))
     return pdf_path

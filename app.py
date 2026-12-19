@@ -800,9 +800,19 @@ class AutoPosterApp(ctk.CTk):
         key = self.plugin_names[self.site_var.get()]
         return self.plugins[key]
 
+    def _media_env_key(self, site_key: str | None = None) -> str:
+        key = site_key or self._current_plugin().info.key
+        return "ARCHIVE_PDF_IMAGE_PATH" if key == "archive_org" else "INSTAGRAM_MEDIA_PATH"
+
     def _update_instagram_media_visibility(self, site_key: str | None = None) -> None:
         key = site_key or self._current_plugin().info.key
-        if key == "instagram":
+        if key in ("instagram", "archive_org"):
+            if key == "archive_org":
+                self.ig_media_lbl.configure(text="Archive.org PDF Image (Optional — 1 Image or Folder):")
+                self.ig_media_var.set(os.getenv("ARCHIVE_PDF_IMAGE_PATH", ""))
+            else:
+                self.ig_media_lbl.configure(text="Instagram Image / Folder:")
+                self.ig_media_var.set(os.getenv("INSTAGRAM_MEDIA_PATH", ""))
             self.ig_media_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 3))
             self.ig_media_entry.grid(row=5, column=0, columnspan=2, sticky="ew", padx=(0, 8))
             self.ig_media_btns.grid(row=5, column=2, sticky="e")
@@ -813,26 +823,27 @@ class AutoPosterApp(ctk.CTk):
 
     def _set_ig_media_path(self, chosen: str) -> None:
         self.ig_media_var.set(chosen)
-        os.environ["INSTAGRAM_MEDIA_PATH"] = chosen
+        env_key = self._media_env_key()
+        os.environ[env_key] = chosen
         try:
-            set_key(str(ENV_PATH), "INSTAGRAM_MEDIA_PATH", chosen)
+            set_key(str(ENV_PATH), env_key, chosen)
         except Exception:
             pass
 
     def _pick_ig_image(self) -> None:
         chosen = filedialog.askopenfilename(
-            title="Select Instagram Flyer Image",
+            title="Select Banner / Flyer Image",
             filetypes=[("Image files", "*.jpg *.jpeg *.png *.webp"), ("All files", "*.*")],
         )
         if chosen:
             self._set_ig_media_path(chosen)
-            self._append_log(f"✓ Selected Instagram Image: {chosen}")
+            self._append_log(f"✓ Selected Image: {chosen}")
 
     def _pick_ig_folder(self) -> None:
-        chosen = filedialog.askdirectory(title="Select Folder of Instagram Images")
+        chosen = filedialog.askdirectory(title="Select Folder of Images")
         if chosen:
             self._set_ig_media_path(chosen)
-            self._append_log(f"✓ Selected Instagram Image Folder: {chosen}")
+            self._append_log(f"✓ Selected Image Folder: {chosen}")
 
     def _on_site_changed(self, _value: str) -> None:
         plugin = self._current_plugin()
@@ -2423,6 +2434,8 @@ class AutoPosterApp(ctk.CTk):
             except Exception as exc:
                 self._append_log(f"✗ {exc}")
                 return
+        elif plugin.info.key == "archive_org":
+            self._set_ig_media_path(self.ig_media_var.get().strip())
         self.stop_event.clear()
         self.progress_bar.set(0)
         self._set_running_ui(True)

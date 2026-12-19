@@ -555,5 +555,26 @@ def test_shears_foundation_registered(tmp_path, monkeypatch):
     assert generated.name == "001_Emirates_Schedule_Change.pdf"
 
 
+def test_archive_org_registered(tmp_path, monkeypatch):
+    from PIL import Image
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "archive_org" in plugins
+    plug = plugins["archive_org"]
+    assert plug.UPLOAD_URL == "https://archive.org/upload"
+
+    img_file = tmp_path / "banner.png"
+    Image.new("RGB", (200, 100), color=(30, 120, 220)).save(img_file)
+    monkeypatch.setenv("ARCHIVE_PDF_IMAGE_PATH", str(img_file))
+
+    pdf_out = plug._resolve_pdf_for_item(
+        PostItem(tab_id="tab_1", tab_name="Tab 1", title="0 【📞 Call~Now™】 Emirates Guide", description="Sample text"),
+        pdf_index=0,
+    )
+    assert pdf_out.exists() and pdf_out.name == "001_Emirates_Guide.pdf"
+
+
+
 
 

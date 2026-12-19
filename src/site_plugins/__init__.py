@@ -77,6 +77,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from pathlib import Path
 
     from src.recorder import load_all_recipes
+    from src.site_plugins.archive_org import ArchiveOrgPlugin
     from src.site_plugins.britironriders_proboards import BritIronRidersProboardsPlugin
     from src.site_plugins.custom_recipe import RecordedSitePlugin
     from src.site_plugins.downatthemac_proboards import DownAtTheMacProboardsPlugin
@@ -108,6 +109,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             InstagramPlugin(),
             BritIronRidersProboardsPlugin(),
             ShearsFoundationPlugin(),
+            ArchiveOrgPlugin(),
         )
     }
 
