@@ -81,6 +81,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from src.site_plugins.britironriders_proboards import BritIronRidersProboardsPlugin
     from src.site_plugins.custom_recipe import RecordedSitePlugin
     from src.site_plugins.downatthemac_proboards import DownAtTheMacProboardsPlugin
+    from src.site_plugins.efomp_jobs import EfompJobsPlugin
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.goodreads import GoodreadsPlugin
     from src.site_plugins.instagram import InstagramPlugin
@@ -110,6 +111,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             BritIronRidersProboardsPlugin(),
             ShearsFoundationPlugin(),
             ArchiveOrgPlugin(),
+            EfompJobsPlugin(),
         )
     }
 

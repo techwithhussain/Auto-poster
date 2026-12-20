@@ -1,9 +1,9 @@
 {
-  "version": "1.4.25",
+  "version": "1.4.26",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Secure server-side Google access (key no longer on client), hidden usage/activity tracking, forced updates, duplicate-tracking & auto-retry fixes, verified downloads.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.25/AutoPosterPro_Setup.exe",
-  "force_update": true,
-  "installer_sha256": "0f43666d2e0ab4ece58ac815a6c085b57f2d2367378969cfde39e9e23556779f",
+  "notes": "Added EFOMP Jobs (PDF Upload) site plugin.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.26/AutoPosterPro_Setup.exe",
+  "force_update": false,
+  "installer_sha256": "497ffc0343c5e1360a716dbdf916235ee58dcb569a33290c1c5c9e4a63750de9",
   "zip_sha256": ""
 }
