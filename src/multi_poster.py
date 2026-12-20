@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from src.config import PostResult
+from src.config import PostResult, posted_key
 from src.site_plugins import SitePlugin
 
 QUIZLET_ACCOUNT_PROFILES = [
@@ -98,16 +98,13 @@ def run_multi_site_blast(
             log(f"\n🚀 [{site_idx}/{len(targets)}] Starting {plugin.info.display_name} ...")
 
             try:
-                posted_ids, posted_titles = logger.load_posted_keys(site_key=plugin.info.key)
+                posted_index = logger.load_posted_index(site_key=plugin.info.key)
             except Exception as exc:
                 log(f"  ✗ Could not load Sheet history for {plugin.info.key}: {exc}")
                 continue
 
-            pending = [
-                i
-                for i in items
-                if (i.tab_id not in posted_ids if i.tab_id else i.title.lower() not in posted_titles)
-            ]
+            pending = posted_index.pending(items)
+            done_count = len(items) - len(pending)
             if target.max_posts > 0:
                 pending = pending[: target.max_posts]
 
@@ -115,7 +112,7 @@ def run_multi_site_blast(
                 log(f"  ✓ Nothing pending for {plugin.info.display_name} — skipping.")
                 continue
 
-            on_stats(len(items), len(posted_ids), len(pending), total_posted, total_failed)
+            on_stats(len(items), done_count, len(pending), total_posted, total_failed)
 
             use_quizlet_rotation = plugin.info.key == "quizlet" and rotate_quizlet
             acc_idx = 0
@@ -141,7 +138,7 @@ def run_multi_site_blast(
             except Exception as exc:
                 log(f"  ✗ Skipping {plugin.info.display_name}: {exc}")
                 total_failed += len(pending)
-                on_stats(len(items), len(posted_ids), len(pending), total_posted, total_failed)
+                on_stats(len(items), done_count, len(pending), total_posted, total_failed)
                 continue
 
             if hasattr(plugin, "post_batch"):
@@ -156,7 +153,7 @@ def run_multi_site_blast(
                             logger.append_result(
                                 PostResult(
                                     site_key=plugin.info.key,
-                                    tab_id=item.tab_id,
+                                    tab_id=posted_key(item),
                                     tab_name=item.tab_name,
                                     title=item.title,
                                     live_url=live_url,
@@ -165,7 +162,7 @@ def run_multi_site_blast(
                             )
                         except Exception as exc:
                             log(f"  [!] Sheet save failed: {exc}")
-                    on_stats(len(items), len(posted_ids), len(pending), total_posted, total_failed)
+                    on_stats(len(items), done_count, len(pending), total_posted, total_failed)
 
                 plugin.post_batch(
                     page=page,
@@ -232,7 +229,7 @@ def run_multi_site_blast(
                         logger.append_result(
                             PostResult(
                                 site_key=plugin.info.key,
-                                tab_id=item.tab_id,
+                                tab_id=posted_key(item),
                                 tab_name=item.tab_name,
                                 title=item.title,
                                 live_url=live_url,
@@ -243,7 +240,7 @@ def run_multi_site_blast(
                     except Exception as exc:
                         log(f"    [!] Sheet save failed: {exc}")
 
-                on_stats(len(items), len(posted_ids), len(pending), total_posted, total_failed)
+                on_stats(len(items), done_count, len(pending), total_posted, total_failed)
 
                 if idx < len(pending) and delay > 0 and not dry_run:
                     for _ in range(int(delay * 2)):

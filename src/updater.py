@@ -43,6 +43,23 @@ class UpdateInfo:
     installer_url: str = ""
     notes: str = ""
     error: str = ""
+    # Optional SHA-256 hashes published in version.json. When present they are enforced before
+    # an update is applied, so a tampered download (even from the trusted host) is rejected.
+    installer_sha256: str = ""
+    zip_sha256: str = ""
+    # When true in version.json, the app blocks usage until the user installs this update.
+    force_update: bool = False
+
+
+def _sha256_of_file(path: Path) -> str:
+    """Return the lowercase hex SHA-256 of a file, read in chunks."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def parse_version(ver: str) -> tuple[int, ...]:
@@ -98,6 +115,9 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
         download_url = str(data.get("download_url", "")).strip()
         installer_url = str(data.get("installer_url", "")).strip()
         notes = str(data.get("notes", "")).strip()
+        installer_sha256 = str(data.get("installer_sha256", "")).strip().lower()
+        zip_sha256 = str(data.get("zip_sha256", "")).strip().lower()
+        force_update = bool(data.get("force_update", False))
         available = parse_version(latest) > parse_version(current)
         return UpdateInfo(
             available=available,
@@ -106,6 +126,9 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
             download_url=download_url,
             installer_url=installer_url,
             notes=notes,
+            installer_sha256=installer_sha256,
+            zip_sha256=zip_sha256,
+            force_update=force_update,
         )
     except Exception as exc:
         return UpdateInfo(
@@ -116,8 +139,11 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
         )
 
 
-def apply_update_from_zip(root: Path, download_url: str) -> tuple[bool, str]:
-    """Download GitHub release/branch zip and update app files safely."""
+def apply_update_from_zip(root: Path, download_url: str, expected_sha256: str = "") -> tuple[bool, str]:
+    """Download GitHub release/branch zip and update app files safely.
+
+    If expected_sha256 is given, the downloaded zip must match it or the update is aborted.
+    """
     if not download_url:
         return False, "No download_url provided in version.json."
 
@@ -133,6 +159,14 @@ def apply_update_from_zip(root: Path, download_url: str) -> tuple[bool, str]:
                     for chunk in resp.iter_content(chunk_size=65536):
                         if chunk:
                             fh.write(chunk)
+
+            if expected_sha256:
+                actual = _sha256_of_file(zip_file)
+                if actual.lower() != expected_sha256.lower():
+                    return False, (
+                        "Update blocked: downloaded file does not match the published checksum "
+                        "(possible tampering). Nothing was changed."
+                    )
 
             extract_dir = tmp_path / "extracted"
             with zipfile.ZipFile(zip_file, "r") as zf:
@@ -168,11 +202,16 @@ def apply_update_from_zip(root: Path, download_url: str) -> tuple[bool, str]:
         return False, f"Update failed: {exc}"
 
 
-def apply_installer_update(installer_url: str, root: Path) -> tuple[bool, str]:
-    """Download signed/trusted GitHub Release Setup.exe and launch silent upgrade."""
+def apply_installer_update(installer_url: str, root: Path, expected_sha256: str = "") -> tuple[bool, str]:
+    """Download trusted GitHub Release Setup.exe, verify its checksum, and launch silent upgrade.
+
+    If expected_sha256 is given, the Setup.exe must match it before it is run, so a swapped or
+    tampered installer is never executed on the user's PC.
+    """
     allowed_prefixes = (
         "https://github.com/techwithhussain/",
         "https://objects.githubusercontent.com/",
+        "https://release-assets.githubusercontent.com/",
     )
     if not installer_url.startswith(allowed_prefixes):
         return False, "Blocked untrusted installer URL."
@@ -184,6 +223,19 @@ def apply_installer_update(installer_url: str, root: Path) -> tuple[bool, str]:
                 for chunk in resp.iter_content(chunk_size=65536):
                     if chunk:
                         fh.write(chunk)
+
+        if expected_sha256:
+            actual = _sha256_of_file(setup_path)
+            if actual.lower() != expected_sha256.lower():
+                try:
+                    setup_path.unlink()
+                except Exception:
+                    pass
+                return False, (
+                    "Update blocked: the installer does not match the published checksum "
+                    "(possible tampering). Nothing was installed."
+                )
+
         subprocess.Popen([str(setup_path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={root}"])
         os._exit(0)
     except Exception as exc:

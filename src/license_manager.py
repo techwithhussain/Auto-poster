@@ -84,6 +84,11 @@ def get_license_api_url() -> str:
     return env_val or DEFAULT_LICENSE_API_URL.strip()
 
 
+def get_license_api_secret() -> str:
+    """Return the shared secret used to authenticate requests to the Apps Script API."""
+    return os.getenv("LICENSE_API_SECRET", "").strip() or DEFAULT_LICENSE_API_SECRET
+
+
 def get_license_sheet_id() -> str:
     """Return configured Master License Sheet ID (empty string if not configured)."""
     env_val = os.getenv("LICENSE_SHEET_ID", "").strip()
@@ -92,6 +97,12 @@ def get_license_sheet_id() -> str:
         return ""
     sheet_id, _ = extract_google_sheet_info(raw)
     return sheet_id
+
+
+def get_active_license_key() -> str:
+    """Return the license key this PC is running on (from the app's .license.json)."""
+    root = Path(__file__).resolve().parent.parent
+    return load_saved_license_key(root / ".license.json")
 
 
 def load_saved_license_key(license_file: Path) -> str:
@@ -150,7 +161,7 @@ def clear_saved_license_key(license_file: Path) -> None:
 
 
 def _verify_via_apps_script(api_url: str, key_clean: str, current_machine: str) -> LicenseCheckResult:
-    secret = os.getenv("LICENSE_API_SECRET", "").strip() or DEFAULT_LICENSE_API_SECRET
+    secret = get_license_api_secret()
     try:
         resp = requests.post(
             api_url,

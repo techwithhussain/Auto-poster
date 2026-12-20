@@ -9,8 +9,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from src.config import PostResult, load_site_profile
-from src.google_docs_reader import load_posts_from_google_doc, load_posts_from_local_file
-from src.google_sheets_writer import SheetLogger
+from src.google_docs_reader import load_google_doc_posts, load_posts_from_local_file
+from src.google_sheets_writer import open_sheet_logger
 from src.poster import ForumPoster
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -73,22 +73,22 @@ def main(argv: list[str] | None = None) -> int:
         doc_source = args.doc or os.getenv("DEFAULT_DOC_URL")
         if not doc_source:
             raise ValueError("Provide --doc <URL_OR_ID> or set DEFAULT_DOC_URL in .env")
-        items = load_posts_from_google_doc(doc_source, sa_file)
+        items = load_google_doc_posts(doc_source, sa_file)
 
     print(f"Loaded {len(items)} post item(s).")
 
     # 2. Initialize Google Sheet logger (skip in dry-run if no sheet/service account configured yet)
-    sheet_logger: SheetLogger | None = None
+    sheet_logger = None
     sheet_source = args.sheet or os.getenv("DEFAULT_SHEET_URL")
     if sheet_source and sa_file.exists():
-        sheet_logger = SheetLogger(sheet_source, sa_file)
+        sheet_logger = open_sheet_logger(sheet_source, sa_file)
         if not args.force:
-            posted_ids, posted_titles = sheet_logger.load_posted_keys()
+            posted_index = sheet_logger.load_posted_index()
             before = len(items)
             items = [
                 item
                 for item in items
-                if item.tab_id not in posted_ids and item.title.lower() not in posted_titles
+                if not posted_index.is_posted(item) and item.title.strip().lower() not in posted_index.titles
             ]
             skipped = before - len(items)
             if skipped:

@@ -8,7 +8,11 @@ from src.config import extract_google_doc_id, extract_google_sheet_info
 
 
 def verify_service_account(sa_path: Path) -> tuple[bool, str]:
-    """Check that service_account.json exists and looks valid without exposing keys."""
+    """Check that Google access is available: a valid local key, or the server proxy."""
+    from src.google_remote import use_remote_google
+
+    if use_remote_google(sa_path):
+        return True, "Server mode (key stays on server)"
     if not sa_path.exists():
         return False, "Missing service_account.json"
     try:

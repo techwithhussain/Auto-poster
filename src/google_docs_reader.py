@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -162,7 +163,27 @@ def load_posts_from_google_doc(doc_url_or_id: str, service_account_file: Path) -
     creds = Credentials.from_service_account_file(str(service_account_file), scopes=DOCS_SCOPES)
     service = build("docs", "v1", credentials=creds, cache_discovery=False)
     document = service.documents().get(documentId=doc_id, includeTabsContent=True).execute()
-    return parse_document_tabs(document)
+    # Every Doc's first tab is "t.0": tag items with the Doc ID so the Sheet can tell Docs apart
+    return [replace(item, source_id=f"doc:{doc_id}") for item in parse_document_tabs(document)]
+
+
+def load_posts_from_google_doc_remote(doc_url_or_id: str, remote=None) -> list[PostItem]:
+    """Fetch all tabs from a Google Doc through the Apps Script proxy (no local key)."""
+    from src.google_remote import RemoteGoogle
+
+    remote = remote or RemoteGoogle()
+    doc_id = extract_google_doc_id(doc_url_or_id)
+    document = remote.doc_get(doc_id)
+    return [replace(item, source_id=f"doc:{doc_id}") for item in parse_document_tabs(document)]
+
+
+def load_google_doc_posts(doc_url_or_id: str, service_account_file: Path) -> list[PostItem]:
+    """Load a Doc's posts via the proxy (installed users) or local key (dev)."""
+    from src.google_remote import use_remote_google
+
+    if use_remote_google(service_account_file):
+        return load_posts_from_google_doc_remote(doc_url_or_id)
+    return load_posts_from_google_doc(doc_url_or_id, service_account_file)
 
 
 def load_posts_from_local_file(input_path: Path) -> list[PostItem]:

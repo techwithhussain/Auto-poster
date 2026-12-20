@@ -65,6 +65,14 @@ def verify_sheet_links(
     stop_event=None,
 ) -> tuple[int, int]:
     """Verify all Live URLs in Column F of the Google Sheet and write results to Column H."""
+    from src.google_remote import use_remote_google
+
+    if use_remote_google(sa_path):
+        # Link verification writes per-cell results, which the current server proxy does not
+        # support yet. Posting works via the server; this feature returns in the next update.
+        log("ℹ️ Verify Links runs on the local setup only for now (coming to the server soon).")
+        return 0, 0
+
     sheet_id, gid = extract_google_sheet_info(sheet_url_or_id)
     client = gspread.service_account(filename=str(sa_path))
     spreadsheet = client.open_by_key(sheet_id)

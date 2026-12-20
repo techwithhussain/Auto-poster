@@ -33,10 +33,17 @@ from src.ai_form_finder import (
     extract_form_candidates,
     heuristic_detect_form,
 )
-from src.config import PostItem, PostResult, extract_google_doc_id, extract_google_sheet_info, filter_items_by_range
+from src.config import (
+    PostItem,
+    PostResult,
+    extract_google_doc_id,
+    extract_google_sheet_info,
+    filter_items_by_range,
+    posted_key,
+)
 from src.content_sources import load_posts_from_local_folder
-from src.google_docs_reader import load_posts_from_google_doc
-from src.google_sheets_writer import SheetLogger
+from src.google_docs_reader import load_google_doc_posts
+from src.google_sheets_writer import open_sheet_logger
 from src.indexer import boost_custom_urls, run_sheet_index_boost
 from src.license_manager import (
     clear_saved_license_key,
@@ -227,6 +234,7 @@ class AutoPosterApp(ctk.CTk):
         self._check_security_status()
         self.after(120, self._poll_queue)
         self.after(200, self._enforce_license_on_startup)
+        self.after(2500, self._check_update_on_startup)
         self.after(30000, self._periodic_license_check)
 
     def _build_ui(self) -> None:
@@ -1139,19 +1147,48 @@ class AutoPosterApp(ctk.CTk):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _show_update_dialog(self, info) -> None:
+    def _check_update_on_startup(self) -> None:
+        """On launch, silently check for updates and, if required, block until updated."""
+
+        def worker() -> None:
+            info = check_for_updates(ROOT)
+
+            def on_ui() -> None:
+                if info.available:
+                    self._append_log(
+                        f"🆕 Update available: v{info.current_version} -> v{info.latest_version}"
+                    )
+                    self._show_update_dialog(info, force=getattr(info, "force_update", False))
+
+            self.after(0, on_ui)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_update_dialog(self, info, force: bool = False) -> None:
         dlg = ctk.CTkToplevel(self)
-        dlg.title("Update Available")
-        dlg.geometry("460x260")
+        dlg.title("Update Required" if force else "Update Available")
+        dlg.geometry("460x280" if force else "460x260")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.grab_set()
+        if force:
+            # A required update cannot be dismissed: disable the window's close (X) button.
+            dlg.protocol("WM_DELETE_WINDOW", lambda: None)
 
         ctk.CTkLabel(
             dlg,
             text=f"New Version Available: v{info.latest_version}",
             font=ctk.CTkFont(size=17, weight="bold"),
         ).pack(pady=(18, 6))
+
+        if force:
+            ctk.CTkLabel(
+                dlg,
+                text="This update is required. Please update to continue using AutoPoster Pro.",
+                wraplength=400,
+                justify="center",
+                text_color="#f59e0b",
+            ).pack(pady=(0, 2))
 
         ctk.CTkLabel(
             dlg,
@@ -1168,10 +1205,23 @@ class AutoPosterApp(ctk.CTk):
             status_lbl.configure(text="Downloading & installing update...")
 
             def run_upd() -> None:
-                if getattr(sys, "frozen", False) and getattr(info, "installer_url", ""):
-                    ok, msg = apply_installer_update(info.installer_url, ROOT)
+                frozen = getattr(sys, "frozen", False)
+                if frozen and getattr(info, "installer_url", ""):
+                    ok, msg = apply_installer_update(
+                        info.installer_url, ROOT, expected_sha256=getattr(info, "installer_sha256", "")
+                    )
                 else:
-                    ok, msg = apply_update_from_zip(ROOT, info.download_url)
+                    ok, msg = apply_update_from_zip(
+                        ROOT, info.download_url, expected_sha256=getattr(info, "zip_sha256", "")
+                    )
+                    if ok and frozen:
+                        # The installed .exe has app.py (the UI) built in; a zip only refreshes
+                        # the external site plugins. Say so instead of silently "updating".
+                        msg = (
+                            "Site plugins updated. App screen changes need the new Setup installer — "
+                            "ask your admin for the latest AutoPosterPro_Setup.exe."
+                        )
+                        self.after(0, lambda: self._append_log(f"⚠️ {msg}"))
 
                 def done_ui() -> None:
                     if ok:
@@ -2037,7 +2087,7 @@ class AutoPosterApp(ctk.CTk):
 
     def _load_active_items(self, mode: str, source_ref: str) -> list[PostItem]:
         if mode == "Google Doc":
-            return load_posts_from_google_doc(source_ref, SA_PATH)
+            return load_google_doc_posts(source_ref, SA_PATH)
         return load_posts_from_local_folder(source_ref)
 
     def _test_access(self) -> None:
@@ -2054,17 +2104,13 @@ class AutoPosterApp(ctk.CTk):
                     self._emit("log", f"Checking Local Folder ({source_ref}) & Sheet access ...")
 
                 items = self._load_active_items(mode, source_ref)
-                logger = SheetLogger(sheet_id, SA_PATH)
-                posted_ids, posted_titles = logger.load_posted_keys(site_key=plugin.info.key)
-                pending = [
-                    i
-                    for i in items
-                    if (i.tab_id not in posted_ids if i.tab_id else i.title.lower() not in posted_titles)
-                ]
-                self._emit("stats", (len(items), len(posted_ids), len(pending), 0, 0))
+                logger = open_sheet_logger(sheet_id, SA_PATH)
+                pending = logger.load_posted_index(site_key=plugin.info.key).pending(items)
+                done_here = len(items) - len(pending)
+                self._emit("stats", (len(items), done_here, len(pending), 0, 0))
                 self._emit(
                     "log",
-                    f"✓ Access OK! Found {len(items)} item(s) ({mode}) | {len(posted_ids)} already done on {plugin.info.key} | {len(pending)} pending.",
+                    f"✓ Access OK! Found {len(items)} item(s) ({mode}) | {done_here} already done on {plugin.info.key} | {len(pending)} pending.",
                 )
             except Exception as exc:
                 self._emit("log", f"✗ Access check failed: {exc}")
@@ -2167,7 +2213,7 @@ class AutoPosterApp(ctk.CTk):
         btn_row.pack(fill="x", padx=16, pady=(4, 12))
         ctk.CTkButton(
             btn_row,
-            text=f"Start Multi-Site Blast",
+            text="Start Multi-Site Blast",
             fg_color="#15803d",
             hover_color="#166534",
             height=38,
@@ -2227,7 +2273,7 @@ class AutoPosterApp(ctk.CTk):
                 items = self._load_active_items(src_mode, source_ref)
                 if from_tab > 0 or to_tab > 0:
                     items = filter_items_by_range(items, from_tab=from_tab, to_tab=to_tab)
-                logger = SheetLogger(sheet_id, SA_PATH)
+                logger = open_sheet_logger(sheet_id, SA_PATH)
                 posted, failed = run_multi_site_blast(
                     targets=targets,
                     items=items,
@@ -2469,15 +2515,10 @@ class AutoPosterApp(ctk.CTk):
                     range_desc = f"{from_tab or 1} -> {to_tab or 'End'}"
                     log(f"Filtered to Tab Range: {range_desc}")
 
-                logger = SheetLogger(sheet_id, SA_PATH)
-                posted_ids, posted_titles = logger.load_posted_keys(site_key=plugin.info.key)
-                pending = [
-                    i
-                    for i in items
-                    if (i.tab_id not in posted_ids if i.tab_id else i.title.lower() not in posted_titles)
-                ]
+                logger = open_sheet_logger(sheet_id, SA_PATH)
+                pending = logger.load_posted_index(site_key=plugin.info.key).pending(items)
                 total_tabs = len(items)
-                done_tabs = len(posted_ids)
+                done_tabs = total_tabs - len(pending)
                 pending_count = len(pending)
                 self._emit("stats", (total_tabs, done_tabs, pending_count, 0, 0))
                 log(f"Found {total_tabs} tabs | {done_tabs} already done | {pending_count} pending")
@@ -2530,11 +2571,13 @@ class AutoPosterApp(ctk.CTk):
                             nonlocal posted_count, failed_count
                             if "FAIL" in status or not live_url:
                                 failed_count += 1
+                                if not dry_run:
+                                    failed_items.append(item)
                             else:
                                 posted_count += 1
                             result = PostResult(
                                 site_key=plugin.info.key,
-                                tab_id=item.tab_id,
+                                tab_id=posted_key(item),
                                 tab_name=item.tab_name,
                                 title=item.title,
                                 live_url=live_url,
@@ -2580,7 +2623,7 @@ class AutoPosterApp(ctk.CTk):
 
                             result = PostResult(
                                 site_key=plugin.info.key,
-                                tab_id=item.tab_id,
+                                tab_id=posted_key(item),
                                 tab_name=item.tab_name,
                                 title=item.title,
                                 live_url=live_url,
@@ -2619,7 +2662,7 @@ class AutoPosterApp(ctk.CTk):
                                 log(f"  ✓ RETRY POSTED in {elapsed:.1f}s -> {live_url}")
                                 result = PostResult(
                                     site_key=plugin.info.key,
-                                    tab_id=item.tab_id,
+                                    tab_id=posted_key(item),
                                     tab_name=item.tab_name,
                                     title=item.title,
                                     live_url=live_url,

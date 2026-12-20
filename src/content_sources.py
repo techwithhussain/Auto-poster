@@ -165,6 +165,11 @@ def _split_title_and_body(raw_text: str, fallback_title: str) -> tuple[str, str]
 def load_posts_from_local_folder(folder_path: str | Path) -> list[PostItem]:
     """Load all .pdf, .txt, .md, and .docx files from a local folder as PostItem entries."""
     folder = Path(str(folder_path).strip().strip('"'))
+    # Scope Sheet duplicate checks to this folder, so '1.pdf' in a new folder is not skipped
+    try:
+        source_id = "folder:" + str(folder.resolve()).replace("\\", "/").lower()
+    except Exception:
+        source_id = "folder:" + str(folder).replace("\\", "/").lower()
     if not folder.exists() or not folder.is_dir():
         raise ValueError(f"Local folder not found: {folder}")
 
@@ -204,6 +209,7 @@ def load_posts_from_local_folder(folder_path: str | Path) -> list[PostItem]:
                 title=title,
                 description=body,
                 tags=[],
+                source_id=source_id,
             )
         )
 

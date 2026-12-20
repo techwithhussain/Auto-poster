@@ -1,6 +1,9 @@
 {
-  "version": "1.4.24",
+  "version": "1.4.25",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Archive.org (PDF Upload) with 10-PDF batching, optional PDF banner image/folder picker, and clean short PDF filenames.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.24/AutoPosterPro_Setup.exe"
+  "notes": "Secure server-side Google access (key no longer on client), hidden usage/activity tracking, forced updates, duplicate-tracking & auto-retry fixes, verified downloads.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.25/AutoPosterPro_Setup.exe",
+  "force_update": true,
+  "installer_sha256": "0f43666d2e0ab4ece58ac815a6c085b57f2d2367378969cfde39e9e23556779f",
+  "zip_sha256": ""
 }

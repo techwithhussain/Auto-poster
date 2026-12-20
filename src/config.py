@@ -60,6 +60,16 @@ class PostItem:
     title: str
     description: str
     tags: list[str] = field(default_factory=list)
+    # Where the item came from (Google Doc ID or local folder). Google gives the first tab of
+    # EVERY Doc the id "t.0", so tab_id alone cannot tell two Docs apart in the Sheet.
+    source_id: str = ""
+
+
+def posted_key(item: PostItem) -> str:
+    """Value stored in the Sheet's 'Tab ID' column: '<source>|<tab_id>' when the source is known."""
+    if item.source_id and item.tab_id:
+        return f"{item.source_id}|{item.tab_id}"
+    return item.tab_id
 
 
 @dataclass(frozen=True)

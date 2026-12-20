@@ -76,10 +76,17 @@ def main() -> None:
     for empty_dir in ("custom_sites", "generated_pdfs", "screenshots", "sessions"):
         (DIST_DIR / empty_dir).mkdir(exist_ok=True)
 
-    for fname in ("version.json", "requirements.txt", "README_GUIDE.txt", "service_account.json"):
+    # NOTE: service_account.json is deliberately NOT bundled. The Google key lives only
+    # on the Apps Script server now; shipping it here would expose it in the public installer.
+    for fname in ("version.json", "requirements.txt", "README_GUIDE.txt"):
         src_f = ROOT / fname
         if src_f.exists():
             shutil.copy2(src_f, DIST_DIR / fname)
+
+    # Safety net: never let a stray key end up in the customer package.
+    stray_key = DIST_DIR / "service_account.json"
+    if stray_key.exists():
+        stray_key.unlink()
 
     # Clean customer .env (no personal passwords or private keys)
     env_example = ROOT / ".env.example"
