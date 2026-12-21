@@ -121,6 +121,10 @@ def run_multi_site_blast(
             def _open_site_page(idx_acc: int):
                 if use_quizlet_rotation:
                     label, prof_dir, acc_port = QUIZLET_ACCOUNT_PROFILES[idx_acc]
+                    if idx_acc == 0:
+                        acc_port = base_port
+                    elif acc_port == base_port:
+                        acc_port = base_port + 10 + idx_acc
                     log(f"  👤 Using Quizlet {label} ({prof_dir})")
                     _, pg = connect_or_launch_profile(
                         p, chrome_exe, prof_dir, acc_port, plugin.info.login_url, log

@@ -575,6 +575,24 @@ def test_archive_org_registered(tmp_path, monkeypatch):
     assert pdf_out.exists() and pdf_out.name == "001_Emirates_Guide.pdf"
 
 
+def test_pinterest_plugin_and_helpers():
+    from src.site_plugins import get_all_plugins
+    from src.site_plugins.pinterest import build_pinterest_description, build_pinterest_title
+
+    plugins = get_all_plugins()
+    assert "pinterest" in plugins
+    assert plugins["pinterest"].info.default_delay == 5.0
+    assert plugins["pinterest"].CREATE_PIN_URL == "https://in.pinterest.com/pin-creation-tool/"
+
+    long_title = "Airlines Customer Support Guide " * 6
+    t = build_pinterest_title(long_title)
+    assert len(t) <= 100
+
+    long_desc = "Helpful travel info. " * 40
+    d = build_pinterest_description("Pin Title", long_desc)
+    assert len(d) <= 500
+
+
 
 
 

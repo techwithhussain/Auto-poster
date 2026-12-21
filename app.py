@@ -810,14 +810,21 @@ class AutoPosterApp(ctk.CTk):
 
     def _media_env_key(self, site_key: str | None = None) -> str:
         key = site_key or self._current_plugin().info.key
-        return "ARCHIVE_PDF_IMAGE_PATH" if key == "archive_org" else "INSTAGRAM_MEDIA_PATH"
+        if key == "archive_org":
+            return "ARCHIVE_PDF_IMAGE_PATH"
+        if key == "pinterest":
+            return "PINTEREST_MEDIA_PATH"
+        return "INSTAGRAM_MEDIA_PATH"
 
     def _update_instagram_media_visibility(self, site_key: str | None = None) -> None:
         key = site_key or self._current_plugin().info.key
-        if key in ("instagram", "archive_org"):
+        if key in ("instagram", "archive_org", "pinterest"):
             if key == "archive_org":
                 self.ig_media_lbl.configure(text="Archive.org PDF Image (Optional — 1 Image or Folder):")
                 self.ig_media_var.set(os.getenv("ARCHIVE_PDF_IMAGE_PATH", ""))
+            elif key == "pinterest":
+                self.ig_media_lbl.configure(text="Pinterest Pin Image / Folder:")
+                self.ig_media_var.set(os.getenv("PINTEREST_MEDIA_PATH", ""))
             else:
                 self.ig_media_lbl.configure(text="Instagram Image / Folder:")
                 self.ig_media_var.set(os.getenv("INSTAGRAM_MEDIA_PATH", ""))
@@ -2470,7 +2477,7 @@ class AutoPosterApp(ctk.CTk):
         verify_after = self.verify_after_var.get()
         sound_on = self.sound_var.get()
         plugin = self._current_plugin()
-        if plugin.info.key == "instagram":
+        if plugin.info.key in ("instagram", "pinterest"):
             from src.site_plugins.instagram import resolve_instagram_images
 
             ig_media = self.ig_media_var.get().strip()
