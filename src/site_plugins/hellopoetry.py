@@ -87,12 +87,30 @@ class HelloPoetryPlugin:
         title_box.wait_for(state="visible", timeout=12000)
         title_box.click()
         title_box.fill(item.title.strip())
+        page.keyboard.press("Space")
+        page.keyboard.press("Backspace")
 
         # Body ("Write the first line...")
+        body_text = item.description.strip()
         body_box = page.get_by_role("textbox", name="Write the first line...").first
         body_box.wait_for(state="visible", timeout=10000)
         body_box.click()
-        body_box.fill(item.description.strip())
+        body_box.fill(body_text)
+        page.keyboard.press("Space")
+        page.keyboard.press("Backspace")
+
+        pub_btn = page.get_by_role("button", name="Publish poem").first
+        pub_btn.wait_for(state="visible", timeout=10000)
+
+        # If body is very long (e.g. >15k chars) and Publish stays disabled, trim cleanly to 15,000 chars
+        time.sleep(0.5)
+        if not pub_btn.is_enabled() and len(body_text) > 15000:
+            body_text = body_text[:15000].rsplit(" ", 1)[0].strip()
+            body_box.click()
+            body_box.fill(body_text)
+            page.keyboard.press("Space")
+            page.keyboard.press("Backspace")
+            time.sleep(0.5)
 
         # Optional TAGS
         if item.tags:
@@ -104,14 +122,12 @@ class HelloPoetryPlugin:
             except Exception:
                 pass
 
-        log(f"  ✍ Filled Title ({len(item.title.strip())} chars) + {len(item.description.strip()):,} chars body")
+        log(f"  ✍ Filled Title ({len(item.title.strip())} chars) + {len(body_text):,} chars body")
 
         if dry_run:
             log(f"  [DRY-RUN] ✓ Form filled: {item.title[:50]}")
             return f"DRY_RUN://{self.NEW_POST_URL}"
 
-        pub_btn = page.get_by_role("button", name="Publish poem").first
-        pub_btn.wait_for(state="visible", timeout=10000)
         deadline_btn = time.monotonic() + 8.0
         while time.monotonic() < deadline_btn:
             try:
@@ -120,6 +136,9 @@ class HelloPoetryPlugin:
             except Exception:
                 pass
             time.sleep(0.2)
+
+        if not pub_btn.is_enabled():
+            raise RuntimeError("Hello Poetry 'Publish poem' button stayed disabled — check Title/Body length or login")
 
         # Capture current top poem ID on /write/new if any, so we wait for a genuinely new one
         pub_btn.click()
