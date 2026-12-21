@@ -593,6 +593,16 @@ def test_pinterest_plugin_and_helpers():
     assert len(d) <= 500
 
 
+def test_hellopoetry_registered():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "hellopoetry" in plugins
+    assert plugins["hellopoetry"].NEW_POST_URL == "https://hellopoetry.com/write/new"
+    assert plugins["hellopoetry"].info.default_delay == 8.0
+
+
+
 
 
 

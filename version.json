@@ -1,9 +1,9 @@
 {
-  "version": "1.4.27",
+  "version": "1.4.28",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Pinterest (Create Pin) with Image/Folder picker & fixed Quizlet multi-account custom Port support.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.27/AutoPosterPro_Setup.exe",
+  "notes": "Added Hello Poetry built-in plugin with clean short /poem/<id>/ live URLs.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.28/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "26e306d05f72ef1d36788e3b162334d77dfea9ec33793f8cbc5679e9f0d74bb6",
+  "installer_sha256": "8c9c3ceedfb7bf73daefdac3092acd69229d735f7abe439f94272525ec64f3b4",
   "zip_sha256": ""
 }

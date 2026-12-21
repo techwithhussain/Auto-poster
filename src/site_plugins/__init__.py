@@ -84,6 +84,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from src.site_plugins.efomp_jobs import EfompJobsPlugin
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.goodreads import GoodreadsPlugin
+    from src.site_plugins.hellopoetry import HelloPoetryPlugin
     from src.site_plugins.instagram import InstagramPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
@@ -114,6 +115,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             ArchiveOrgPlugin(),
             EfompJobsPlugin(),
             PinterestPlugin(),
+            HelloPoetryPlugin(),
         )
     }
 
