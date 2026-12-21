@@ -1,9 +1,9 @@
 {
-  "version": "1.4.28",
+  "version": "1.4.29",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Hello Poetry built-in plugin with clean short /poem/<id>/ live URLs.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.28/AutoPosterPro_Setup.exe",
+  "notes": "Hello Poetry now saves the full /poem/<id>/<slug> live URL.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.29/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "8c9c3ceedfb7bf73daefdac3092acd69229d735f7abe439f94272525ec64f3b4",
+  "installer_sha256": "a6d1b2266daddf6ac7e57c90766b185d200058743f3b51b61783b79fc40c8798",
   "zip_sha256": ""
 }

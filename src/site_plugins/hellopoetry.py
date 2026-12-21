@@ -64,11 +64,8 @@ class HelloPoetryPlugin:
         raise RuntimeError("Not logged in to Hello Poetry — please log in inside Chrome first")
 
     def _clean_poem_url(self, raw_url: str) -> str:
-        """Shorten Hello Poetry URL to canonical https://hellopoetry.com/poem/<id>/."""
-        m = re.search(r"/poem/(\d+)", raw_url or "")
-        if m:
-            return f"https://hellopoetry.com/poem/{m.group(1)}/"
-        return raw_url.split("?")[0]
+        """Keep full Hello Poetry /poem/<id>/<slug> URL (strip tracking query params)."""
+        return (raw_url or "").split("?")[0]
 
     def post_one(
         self,
