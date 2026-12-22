@@ -20,6 +20,14 @@ QUIZLET_ACCOUNT_PROFILES = [
     ("Account 5", r"C:\ChromeDebugQuizlet_5", 9235),
 ]
 
+HELLOPOETRY_ACCOUNT_PROFILES = [
+    ("Account 1", r"C:\ChromeDebugHelloPoetry", 9222),
+    ("Account 2", r"C:\ChromeDebugHelloPoetry_2", 9242),
+    ("Account 3", r"C:\ChromeDebugHelloPoetry_3", 9243),
+    ("Account 4", r"C:\ChromeDebugHelloPoetry_4", 9244),
+    ("Account 5", r"C:\ChromeDebugHelloPoetry_5", 9245),
+]
+
 
 @dataclass
 class SiteBlastTarget:
@@ -88,6 +96,8 @@ def _run_single_target(
     log: Callable[[str], None],
     record_result: Callable[[int, int, int, int, int], None],
     io_lock: threading.Lock | None = None,
+    rotate_hellopoetry: bool = True,
+    hellopoetry_per_account: int = 14,
 ) -> tuple[int, int]:
     """Run posting for a single SiteBlastTarget using an active Playwright instance `p`."""
     plugin = target.plugin
@@ -113,20 +123,28 @@ def _run_single_target(
 
     record_result(len(items), done_count, len(pending), 0, 0)
 
-    use_quizlet_rotation = plugin.info.key == "quizlet" and rotate_quizlet
+    rotation_map = {}
+    if rotate_quizlet:
+        rotation_map["quizlet"] = (QUIZLET_ACCOUNT_PROFILES, quizlet_per_account, "Quizlet")
+    if rotate_hellopoetry:
+        rotation_map["hellopoetry"] = (HELLOPOETRY_ACCOUNT_PROFILES, hellopoetry_per_account, "Hello Poetry")
+
+    rot_cfg = rotation_map.get(plugin.info.key)
+    use_rotation = rot_cfg is not None
+    rot_profiles, rot_limit, rot_name = rot_cfg if rot_cfg else ([], 0, "")
     acc_idx = 0
     acc_posts = 0
     site_posted = 0
     site_failed = 0
 
     def _open_site_page(idx_acc: int):
-        if use_quizlet_rotation:
-            label, prof_dir, acc_port = QUIZLET_ACCOUNT_PROFILES[idx_acc]
+        if use_rotation:
+            label, prof_dir, acc_port = rot_profiles[idx_acc]
             if idx_acc == 0:
                 acc_port = base_port
             elif acc_port == base_port:
                 acc_port = base_port + 10 + idx_acc
-            log(f"  👤 {tag} Using Quizlet {label} ({prof_dir})")
+            log(f"  👤 {tag} Using {rot_name} {label} ({prof_dir})")
             _, pg = connect_or_launch_profile(
                 p, chrome_exe, prof_dir, acc_port, plugin.info.login_url, log
             )
@@ -184,18 +202,18 @@ def _run_single_target(
             log("⏹ Stopped by user.")
             break
 
-        if use_quizlet_rotation and acc_posts >= quizlet_per_account:
-            if acc_idx + 1 < len(QUIZLET_ACCOUNT_PROFILES):
+        if use_rotation and acc_posts >= rot_limit:
+            if acc_idx + 1 < len(rot_profiles):
                 acc_idx += 1
                 acc_posts = 0
-                log(f"  🔄 {tag} Reached {quizlet_per_account} posts — rotating to Quizlet {QUIZLET_ACCOUNT_PROFILES[acc_idx][0]} ...")
+                log(f"  🔄 {tag} Reached {rot_limit} posts — rotating to {rot_name} {rot_profiles[acc_idx][0]} ...")
                 try:
                     page = _open_site_page(acc_idx)
                 except Exception as exc:
-                    log(f"  ✗ {tag} Could not switch Quizlet account: {exc}")
+                    log(f"  ✗ {tag} Could not switch {rot_name} account: {exc}")
                     break
             else:
-                log(f"  ⚠️ {tag} All {len(QUIZLET_ACCOUNT_PROFILES)} Quizlet accounts reached daily limit.")
+                log(f"  ⚠️ {tag} All {len(rot_profiles)} {rot_name} accounts reached daily limit.")
                 break
 
         log(f"  [{idx}/{len(pending)}] {tag} {item.title[:65]}")
@@ -210,10 +228,10 @@ def _run_single_target(
             acc_posts += 1
             log(f"    ✓ {tag} {status} -> {live_url}")
         except Exception as exc:
-            if use_quizlet_rotation and is_limit_error(exc) and acc_idx + 1 < len(QUIZLET_ACCOUNT_PROFILES):
+            if use_rotation and is_limit_error(exc) and acc_idx + 1 < len(rot_profiles):
                 acc_idx += 1
                 acc_posts = 0
-                log(f"  🔄 {tag} Quizlet limit hit ({exc}) — rotating to {QUIZLET_ACCOUNT_PROFILES[acc_idx][0]} ...")
+                log(f"  🔄 {tag} {rot_name} limit hit ({exc}) — rotating to {rot_profiles[acc_idx][0]} ...")
                 try:
                     page = _open_site_page(acc_idx)
                     live_url = plugin.post_one(page, item, dry_run=dry_run, log=log)
@@ -277,6 +295,8 @@ def run_multi_site_blast(
     log: Callable[[str], None],
     on_stats: Callable[[int, int, int, int, int], None],
     parallel: bool = False,
+    rotate_hellopoetry: bool = True,
+    hellopoetry_per_account: int = 14,
 ) -> tuple[int, int]:
     """Run posting across multiple selected websites (sequentially or in parallel)."""
     from playwright.sync_api import sync_playwright
@@ -316,6 +336,8 @@ def run_multi_site_blast(
                     log=log,
                     record_result=record_result,
                     io_lock=io_lock,
+                    rotate_hellopoetry=rotate_hellopoetry,
+                    hellopoetry_per_account=hellopoetry_per_account,
                 )
 
         for site_idx, target in enumerate(targets, start=1):
@@ -352,6 +374,8 @@ def run_multi_site_blast(
                 log=log,
                 record_result=record_result,
                 io_lock=io_lock,
+                rotate_hellopoetry=rotate_hellopoetry,
+                hellopoetry_per_account=hellopoetry_per_account,
             )
 
     return total_posted, total_failed

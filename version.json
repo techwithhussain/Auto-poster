@@ -1,9 +1,9 @@
 {
-  "version": "1.4.32",
+  "version": "1.4.33",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added Parallel Mode to Multi-Site Blast to post across multiple selected websites simultaneously.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.32/AutoPosterPro_Setup.exe",
+  "notes": "Added 5-Account Auto-Rotation for Hello Poetry (14 posts per account).",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.33/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "481e02de31a21fbcd3188bc41b3419428e24b50e686cfef21d29559774c3cadc",
+  "installer_sha256": "5e13e2304a3879bedb803209067c60a5c5316b389c2d2b3336a7fd1908267f49",
   "zip_sha256": ""
 }

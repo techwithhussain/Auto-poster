@@ -671,6 +671,67 @@ def test_parallel_multi_site_blast(monkeypatch):
     assert (posted, failed) == (2, 0)
 
 
+def test_hellopoetry_5_account_rotation(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from src.multi_poster import HELLOPOETRY_ACCOUNT_PROFILES, SiteBlastTarget, run_multi_site_blast
+
+    assert len(HELLOPOETRY_ACCOUNT_PROFILES) == 5
+
+    class _DummyPW:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    used_profiles = []
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", lambda: _DummyPW())
+    monkeypatch.setattr(
+        "src.multi_poster.connect_or_launch_profile",
+        lambda p, exe, prof, port, url, log: (used_profiles.append(prof), (None, SimpleNamespace(url=url)))[1],
+    )
+
+    class _FakeHelloPlugin:
+        info = SimpleNamespace(
+            key="hellopoetry", display_name="Hello Poetry", login_url="https://hellopoetry.com/write/new", chrome_profile_dir=r"C:\ChromeDebugHelloPoetry"
+        )
+
+        def ensure_logged_in(self, page, log):
+            return None
+
+        def post_one(self, page, item, dry_run, log):
+            return f"https://hellopoetry.com/poem/{item.tab_id}/"
+
+    class _FakeLogger:
+        def load_posted_index(self, site_key):
+            return SimpleNamespace(pending=lambda items: list(items))
+
+        def append_result(self, res):
+            return None
+
+    items = [PostItem(tab_id=f"t{i}", tab_name=f"Tab {i}", title=f"Title {i}", description="Body") for i in range(16)]
+    posted, failed = run_multi_site_blast(
+        targets=[SiteBlastTarget(_FakeHelloPlugin())],
+        items=items,
+        logger=_FakeLogger(),
+        chrome_exe="chrome.exe",
+        base_port=9222,
+        delay=0.0,
+        dry_run=True,
+        rotate_quizlet=False,
+        quizlet_per_account=10,
+        rotate_hellopoetry=True,
+        hellopoetry_per_account=14,
+        stop_event=threading.Event(),
+        log=lambda m: None,
+        on_stats=lambda *a: None,
+    )
+    assert (posted, failed) == (16, 0)
+    assert used_profiles == [r"C:\ChromeDebugHelloPoetry", r"C:\ChromeDebugHelloPoetry_2"]
+
+
+
 
 
 

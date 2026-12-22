@@ -60,6 +60,7 @@ from src.license_manager import (
 )
 from src.link_checker import verify_sheet_links
 from src.multi_poster import (
+    HELLOPOETRY_ACCOUNT_PROFILES,
     QUIZLET_ACCOUNT_PROFILES,
     SiteBlastTarget,
     launch_profile_chrome,
@@ -2197,6 +2198,23 @@ class AutoPosterApp(ctk.CTk):
                 command=lambda pd=prof_dir, pt=acc_port, lb=label: _launch_q_acc(pd, pt, lb),
             ).pack(side="left", padx=4)
 
+        hp_btns = ctk.CTkFrame(q_box, fg_color="transparent")
+        hp_btns.pack(fill="x", padx=10, pady=(2, 6))
+        ctk.CTkLabel(hp_btns, text="HelloPoetry (14/acc):").pack(side="left", padx=(0, 8))
+        for label, prof_dir, acc_port in HELLOPOETRY_ACCOUNT_PROFILES:
+            ctk.CTkButton(
+                hp_btns,
+                text=label,
+                width=82,
+                fg_color="#334155",
+                command=lambda pd=prof_dir, pt=acc_port, lb=label: (
+                    launch_profile_chrome(find_chrome_exe(), pd, pt, "https://hellopoetry.com/login")
+                    if find_chrome_exe()
+                    else None,
+                    self._append_log(f"✓ Opened Hello Poetry {lb} ({pd}, port {pt}) — sign in once!"),
+                ),
+            ).pack(side="left", padx=3)
+
         parallel_var = ctk.BooleanVar(value=True)
         ctk.CTkCheckBox(
             q_box,
@@ -2542,26 +2560,30 @@ class AutoPosterApp(ctk.CTk):
                     self._emit("done", "✓ All done! Nothing pending to post.")
                     return
 
-                if plugin.info.key == "quizlet" and not dry_run and pending_count > 10:
-                    log("🔄 Quizlet Multi-Account Auto-Rotation enabled (10 posts per account)")
-                    posted_count, failed_count = run_multi_site_blast(
-                        targets=[SiteBlastTarget(plugin=plugin, max_posts=0)],
-                        items=items,
-                        logger=logger,
-                        chrome_exe=find_chrome_exe(),
-                        base_port=port,
-                        delay=delay,
-                        dry_run=False,
-                        rotate_quizlet=True,
-                        quizlet_per_account=10,
-                        stop_event=self.stop_event,
-                        log=log,
-                        on_stats=lambda tot, dn, pend, pst, fld: self._emit("stats", (tot, dn, pend, pst, fld)),
-                    )
-                    if sound_on:
-                        play_done_sound()
-                    self._emit("done", f"=== Finished: ✓ {posted_count} posted, ✗ {failed_count} failed ===")
-                    return
+                if plugin.info.key in ("quizlet", "hellopoetry") and not dry_run:
+                    per_acc = 14 if plugin.info.key == "hellopoetry" else 10
+                    if pending_count > per_acc:
+                        log(f"🔄 {plugin.info.display_name} Multi-Account Auto-Rotation enabled ({per_acc} posts per account)")
+                        posted_count, failed_count = run_multi_site_blast(
+                            targets=[SiteBlastTarget(plugin=plugin, max_posts=0)],
+                            items=items,
+                            logger=logger,
+                            chrome_exe=find_chrome_exe(),
+                            base_port=port,
+                            delay=delay,
+                            dry_run=False,
+                            rotate_quizlet=True,
+                            quizlet_per_account=10,
+                            rotate_hellopoetry=True,
+                            hellopoetry_per_account=14,
+                            stop_event=self.stop_event,
+                            log=log,
+                            on_stats=lambda tot, dn, pend, pst, fld: self._emit("stats", (tot, dn, pend, pst, fld)),
+                        )
+                        if sound_on:
+                            play_done_sound()
+                        self._emit("done", f"=== Finished: ✓ {posted_count} posted, ✗ {failed_count} failed ===")
+                        return
 
                 from playwright.sync_api import sync_playwright
 
