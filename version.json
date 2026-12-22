@@ -1,9 +1,9 @@
 {
-  "version": "1.4.30",
+  "version": "1.4.31",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Fixed Hello Poetry Publish button staying disabled on long Local Folder / Doc bodies.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.30/AutoPosterPro_Setup.exe",
+  "notes": "Fixed Activity sheet logging so every installed .exe user's License Key and Name appear on all DOC READ and POST rows.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.31/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "279a32659c1c21a5518b39bfb8ac26206283f88f233c1f4738c434963b1ff1d7",
+  "installer_sha256": "c664ff9f743c00d5c9fc7de5e5b6a7bd088382bb7a775aa22d7ce5dc30913dc3",
   "zip_sha256": ""
 }

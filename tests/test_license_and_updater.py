@@ -602,6 +602,20 @@ def test_hellopoetry_registered():
     assert plugins["hellopoetry"].info.default_delay == 8.0
 
 
+def test_get_active_license_key_frozen(tmp_path, monkeypatch):
+    import sys
+    from src.license_manager import get_active_license_key
+
+    fake_exe = tmp_path / "AutoPoster Pro.exe"
+    fake_exe.write_bytes(b"")
+    (tmp_path / ".license.json").write_text('{"license_key": "MANAS-2026"}', encoding="utf-8")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(fake_exe))
+    assert get_active_license_key() == "MANAS-2026"
+
+
+
 
 
 

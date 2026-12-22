@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import sys
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -101,7 +102,10 @@ def get_license_sheet_id() -> str:
 
 def get_active_license_key() -> str:
     """Return the license key this PC is running on (from the app's .license.json)."""
-    root = Path(__file__).resolve().parent.parent
+    if getattr(sys, "frozen", False):
+        root = Path(sys.executable).resolve().parent
+    else:
+        root = Path(__file__).resolve().parent.parent
     return load_saved_license_key(root / ".license.json")
 
 
