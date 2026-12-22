@@ -615,6 +615,63 @@ def test_get_active_license_key_frozen(tmp_path, monkeypatch):
     assert get_active_license_key() == "MANAS-2026"
 
 
+def test_parallel_multi_site_blast(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from src.multi_poster import SiteBlastTarget, run_multi_site_blast
+
+    class _DummyPW:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", lambda: _DummyPW())
+    monkeypatch.setattr(
+        "src.multi_poster.connect_or_launch_profile",
+        lambda p, exe, prof, port, url, log: (None, SimpleNamespace(url=url)),
+    )
+
+    class _FakePlugin:
+        def __init__(self, key):
+            self.info = SimpleNamespace(
+                key=key, display_name=key, login_url=f"https://{key}.test", chrome_profile_dir=f"C:\\{key}"
+            )
+
+        def ensure_logged_in(self, page, log):
+            return None
+
+        def post_one(self, page, item, dry_run, log):
+            return f"https://{self.info.key}.test/{item.tab_id}"
+
+    class _FakeLogger:
+        def load_posted_index(self, site_key):
+            return SimpleNamespace(pending=lambda items: list(items))
+
+        def append_result(self, res):
+            return None
+
+    items = [PostItem(tab_id="t1", tab_name="Tab 1", title="Title 1", description="Body 1")]
+    posted, failed = run_multi_site_blast(
+        targets=[SiteBlastTarget(_FakePlugin("site_a")), SiteBlastTarget(_FakePlugin("site_b"))],
+        items=items,
+        logger=_FakeLogger(),
+        chrome_exe="chrome.exe",
+        base_port=9222,
+        delay=0.0,
+        dry_run=True,
+        rotate_quizlet=False,
+        quizlet_per_account=10,
+        stop_event=threading.Event(),
+        log=lambda m: None,
+        on_stats=lambda *a: None,
+        parallel=True,
+    )
+    assert (posted, failed) == (2, 0)
+
+
+
 
 
 

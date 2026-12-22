@@ -2197,6 +2197,13 @@ class AutoPosterApp(ctk.CTk):
                 command=lambda pd=prof_dir, pt=acc_port, lb=label: _launch_q_acc(pd, pt, lb),
             ).pack(side="left", padx=4)
 
+        parallel_var = ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(
+            q_box,
+            text="⚡ Run Selected Websites Simultaneously (Parallel Mode)",
+            variable=parallel_var,
+        ).pack(anchor="w", padx=10, pady=(4, 8))
+
         err_lbl = ctk.CTkLabel(dlg, text="", text_color="#f87171")
         err_lbl.pack(pady=2)
 
@@ -2214,7 +2221,7 @@ class AutoPosterApp(ctk.CTk):
                 err_lbl.configure(text="Select at least 1 website.")
                 return
             dlg.destroy()
-            self._start_multi_blast(selected, rotate_var.get())
+            self._start_multi_blast(selected, rotate_var.get(), parallel_var.get())
 
         btn_row = ctk.CTkFrame(dlg, fg_color="transparent")
         btn_row.pack(fill="x", padx=16, pady=(4, 12))
@@ -2230,7 +2237,7 @@ class AutoPosterApp(ctk.CTk):
             side="right", padx=4
         )
 
-    def _start_multi_blast(self, targets: list[SiteBlastTarget], rotate_quizlet: bool) -> None:
+    def _start_multi_blast(self, targets: list[SiteBlastTarget], rotate_quizlet: bool, parallel: bool = False) -> None:
         if self.worker_thread and self.worker_thread.is_alive():
             return
         ok, msg = verify_service_account(SA_PATH)
@@ -2294,6 +2301,7 @@ class AutoPosterApp(ctk.CTk):
                     stop_event=self.stop_event,
                     log=log,
                     on_stats=lambda tot, dn, pend, pst, fld: self._emit("stats", (tot, dn, pend, pst, fld)),
+                    parallel=parallel,
                 )
                 if sound_on:
                     play_done_sound()
