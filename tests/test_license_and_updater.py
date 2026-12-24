@@ -783,11 +783,12 @@ def test_plugin_sync_enforces_sha256_and_rejects_tampered(tmp_path, monkeypatch)
             return self._json
 
     def _fake_get(url, **kwargs):
-        if url.endswith("plugins_manifest.json"):
+        base = url.split("?")[0]
+        if base.endswith("plugins_manifest.json"):
             return _Resp(b"", json_data=manifest)
-        if url.endswith("demo.py"):
+        if base.endswith("demo.py"):
             return _Resp(good_code)
-        if url.endswith("tampered.py"):
+        if base.endswith("tampered.py"):
             return _Resp(b"evil_code = 1")
         raise AssertionError(f"Unexpected URL: {url}")
 
@@ -863,6 +864,21 @@ def test_icr_partnership_plugin_registered():
     assert p.info.login_url == "https://www.icrpartnership.org/partner-application"
     assert "statement_of_willingness" in p.FILE_INPUT_SEL
     assert p.info.default_delay <= 3.0
+
+
+def test_masseffectfanfic_plugin_registered_and_extracts_post_url():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "masseffectfanfic_proboards" in plugins
+    p = plugins["masseffectfanfic_proboards"]
+    assert p.info.login_url == "https://masseffectfanfic.proboards.com/post/81259/quote/8499"
+
+    class _FakePage:
+        url = "https://masseffectfanfic.proboards.com/thread/8499/proven-methods?page=1#post-82096"
+
+    assert p._extract_only_this_post_url(_FakePage()) == "https://masseffectfanfic.proboards.com/post/82096"
+
 
 
 

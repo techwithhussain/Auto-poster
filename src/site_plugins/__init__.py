@@ -99,6 +99,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from src.site_plugins.icr_partnership import IcrPartnershipPlugin
     from src.site_plugins.ijsra import IjsraPlugin
     from src.site_plugins.instagram import InstagramPlugin
+    from src.site_plugins.masseffectfanfic_proboards import MassEffectFanficProboardsPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
     from src.site_plugins.odoo_getting_started import OdooGettingStartedPlugin
     from src.site_plugins.on3_boards import On3BoardsPlugin
@@ -131,6 +132,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             HelloPoetryPlugin(),
             IjsraPlugin(),
             IcrPartnershipPlugin(),
+            MassEffectFanficProboardsPlugin(),
         )
     }
 

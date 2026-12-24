@@ -52,6 +52,11 @@
       "sha256": "662095609d05a0191ae005c3027742e152b9636b0dff5594529dee5b852afac1",
       "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/instagram.py"
     },
+    "masseffectfanfic_proboards.py": {
+      "key": "masseffectfanfic_proboards",
+      "sha256": "1e3cd873a5a6c0ecb87873175048afff8be6fda53d44bcb5ebbbf24f4b2b2e46",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/masseffectfanfic_proboards.py"
+    },
     "monovell_proboards.py": {
       "key": "monovell_proboards",
       "sha256": "8cc91dfa904561392a8ed5019e6150f548c9070b4dedbd2c38f5644b60d266ab",
