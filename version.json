@@ -1,9 +1,9 @@
 {
-  "version": "1.4.36",
-  "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added SHA-256 verified Instant Plugin Hot-Sync (new websites & plugin fixes update in 2 seconds without reinstalling).",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.36/AutoPosterPro_Setup.exe",
+  "version": "1.4.37",
+  "download_url": "https://github.com/techwithhussain/Auto-poster-releases/releases/download/v1.4.37/AutoPosterPro_Setup.exe",
+  "notes": "Switched updates & instant plugin sync to dedicated releases repo (source code stays private).",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster-releases/releases/download/v1.4.37/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "d4fd33daedd5ce7b9a16d871516aa04548f385f784b552fb8dab9fa74ca904d5",
+  "installer_sha256": "de7391faa1c2fc6970a5ed9aee3ef93d62b2a7bf6f3a97b54ab754f74852b454",
   "zip_sha256": ""
 }

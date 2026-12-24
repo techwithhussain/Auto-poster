@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
 
 from src.plugin_sync import PROTECTED_PLUGIN_FILES, sha256_file
 
-RAW_BASE = "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins"
+RAW_BASE = "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins"
 
 
 def main() -> None:

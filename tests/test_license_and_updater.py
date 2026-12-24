@@ -761,12 +761,12 @@ def test_plugin_sync_enforces_sha256_and_rejects_tampered(tmp_path, monkeypatch)
             "demo.py": {
                 "key": "demo",
                 "sha256": good_sha,
-                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/demo.py",
+                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/demo.py",
             },
             "tampered.py": {
                 "key": "tampered",
                 "sha256": "0" * 64,
-                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/tampered.py",
+                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/tampered.py",
             },
         },
     }

@@ -11,9 +11,9 @@ from pathlib import Path
 import requests
 
 DEFAULT_PLUGINS_MANIFEST_URL = (
-    "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/plugins_manifest.json"
+    "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/plugins_manifest.json"
 )
-ALLOWED_RAW_PREFIX = "https://raw.githubusercontent.com/techwithhussain/Auto-poster/"
+ALLOWED_RAW_PREFIX = "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/"
 PROTECTED_PLUGIN_FILES = {"__init__.py", "custom_recipe.py"}
 
 

@@ -16,7 +16,7 @@ import requests
 
 # Configure your GitHub raw manifest URL here or in .env as UPDATE_MANIFEST_URL
 # Example: "https://raw.githubusercontent.com/<user>/<repo>/main/version.json"
-DEFAULT_UPDATE_MANIFEST_URL = "https://api.github.com/repos/techwithhussain/Auto-poster/contents/version.json"
+DEFAULT_UPDATE_MANIFEST_URL = "https://api.github.com/repos/techwithhussain/Auto-poster-releases/contents/version.json"
 
 # Files/folders that must NEVER be overwritten during an update
 PROTECTED_PATHS = {
@@ -105,7 +105,7 @@ def check_for_updates(root: Path, manifest_url: str | None = None) -> UpdateInfo
         resp = requests.get(url, headers=headers, timeout=10)
         if resp.status_code == 403 and "api.github.com" in url:
             resp = requests.get(
-                "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/version.json",
+                "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/version.json",
                 headers={"Cache-Control": "no-cache"},
                 timeout=10,
             )
