@@ -731,6 +731,18 @@ def test_hellopoetry_5_account_rotation(monkeypatch):
     assert used_profiles == [r"C:\ChromeDebugHelloPoetry", r"C:\ChromeDebugHelloPoetry_2"]
 
 
+def test_ijsra_plugin_registered_and_targets_declaration_field():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "ijsra" in plugins
+    p = plugins["ijsra"]
+    assert p.info.login_url == "https://ijsra.net/form/online-manuscript-submission"
+    assert "authors_declaration_form" in p.FILE_INPUT_SEL
+    assert p.info.default_delay <= 5.0
+
+
+
 
 
 
