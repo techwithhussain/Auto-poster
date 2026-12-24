@@ -37,6 +37,11 @@
       "sha256": "6ca80ed3ceec3650080e455bb62ecda1b1fb28dfa874a6c8cf435f007700ca04",
       "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/hellopoetry.py"
     },
+    "icr_partnership.py": {
+      "key": "icr_partnership",
+      "sha256": "39f362a776abdde30e2ded79bb89c72a64f9069d035cf66c4fa7122a06acbfb3",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster-releases/main/site_plugins/icr_partnership.py"
+    },
     "ijsra.py": {
       "key": "ijsra",
       "sha256": "b7ed5591590ada0de4bdde38e4ea9d154f7d55e899a0d38ad45502376a26a286",

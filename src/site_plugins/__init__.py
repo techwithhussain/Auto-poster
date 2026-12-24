@@ -96,6 +96,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
     from src.site_plugins.gasoccerforum import GaSoccerForumPlugin
     from src.site_plugins.goodreads import GoodreadsPlugin
     from src.site_plugins.hellopoetry import HelloPoetryPlugin
+    from src.site_plugins.icr_partnership import IcrPartnershipPlugin
     from src.site_plugins.ijsra import IjsraPlugin
     from src.site_plugins.instagram import InstagramPlugin
     from src.site_plugins.monovell_proboards import MonovellProboardsPlugin
@@ -129,6 +130,7 @@ def get_all_plugins() -> dict[str, SitePlugin]:
             PinterestPlugin(),
             HelloPoetryPlugin(),
             IjsraPlugin(),
+            IcrPartnershipPlugin(),
         )
     }
 

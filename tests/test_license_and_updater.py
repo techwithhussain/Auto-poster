@@ -854,6 +854,18 @@ def test_license_telemetry_notice_and_error_log(monkeypatch):
     assert captured[1]["error"] == "Upload timeout"
 
 
+def test_icr_partnership_plugin_registered():
+    from src.site_plugins import get_all_plugins
+
+    plugins = get_all_plugins()
+    assert "icr_partnership" in plugins
+    p = plugins["icr_partnership"]
+    assert p.info.login_url == "https://www.icrpartnership.org/partner-application"
+    assert "statement_of_willingness" in p.FILE_INPUT_SEL
+    assert p.info.default_delay <= 3.0
+
+
+
 
 
 
