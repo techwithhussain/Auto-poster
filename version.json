@@ -1,9 +1,9 @@
 {
-  "version": "1.4.34",
+  "version": "1.4.35",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added IJSRA (PDF Upload) plugin — fast single-PDF upload to Author's Declaration form with live URL extraction.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.34/AutoPosterPro_Setup.exe",
+  "notes": "Added IJSRA (PDF Upload) plugin & fixed installer version.json update.",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.35/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "d0d448b18b23044b66fcc4b67395affb98380bd0076a1fc7e4151459e6870299",
+  "installer_sha256": "4588db50b8a1f7195c7f7f59c1b2c77eb494bb9b6ba2b47e08dc46f1a77a0cb1",
   "zip_sha256": ""
 }

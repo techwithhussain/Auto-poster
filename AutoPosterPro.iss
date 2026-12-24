@@ -1,7 +1,7 @@
 ; Inno Setup Script for AutoPoster Pro
 [Setup]
 AppName=AutoPoster Pro
-AppVersion=1.4.34
+AppVersion=1.4.35
 AppPublisher=AutoPoster Pro
 DefaultDirName={localappdata}\AutoPoster Pro
 DefaultGroupName=AutoPoster Pro
@@ -18,6 +18,7 @@ Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription
 [Files]
 Source: "dist\AutoPoster Pro\*"; DestDir: "{app}"; Excludes: ".env"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "dist\AutoPoster Pro\.env"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "version.json"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\AutoPoster Pro"; Filename: "{app}\AutoPoster Pro.exe"
