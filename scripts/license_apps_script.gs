@@ -56,6 +56,8 @@ function doPost(e) {
         return _handleSheetValues(body);
       case "sheet_append":
         return _handleSheetAppend(body);
+      case "error_log":
+        return _handleErrorLog(body);
       default:
         return _json({ ok: false, message: "Unknown action: " + action });
     }
@@ -79,11 +81,26 @@ function _handleLicense(body) {
     return _json({ valid: false, message: "License Sheet is empty." });
   }
 
-  if (String(rows[0][6] || "").trim() === "") {
-    sheet.getRange(1, 7).setValue("Allowed Sites");
+  const extraHeaders = [
+    [7, "Allowed Sites"],
+    [8, "App Version"],
+    [9, "Last Seen"],
+    [10, "Device Info"],
+    [11, "Total Posts"],
+    [12, "Today Posts"],
+    [13, "Last Error"],
+    [14, "Notice"],
+  ];
+  for (let h = 0; h < extraHeaders.length; h++) {
+    const col = extraHeaders[h][0];
+    if (String(rows[0][col - 1] || "").trim() === "") {
+      sheet.getRange(1, col).setValue(extraHeaders[h][1]);
+    }
   }
 
-  const todayIst = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
+  const nowIst = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HH:mm:ss");
+  const todayIst = nowIst.slice(0, 10);
+  const noticeText = String(sheet.getRange("N2").getValue() || "").trim();
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
@@ -129,12 +146,19 @@ function _handleLicense(body) {
       sheet.getRange(i + 1, 4).setValue(machineClean);
     }
 
+    const appVersion = String(body.app_version || "").trim();
+    const deviceInfo = String(body.device_info || "").trim();
+    if (appVersion) sheet.getRange(i + 1, 8).setValue(appVersion);
+    sheet.getRange(i + 1, 9).setValue(nowIst);
+    if (deviceInfo) sheet.getRange(i + 1, 10).setValue(deviceInfo);
+
     return _json({
       valid: true,
       message: "Active (" + userName + ")",
       user_name: userName,
       expires_at: expiryStr,
       allowed_sites: _parseAllowedSites(rawAllowed),
+      notice: noticeText,
     });
   }
 
@@ -233,8 +257,51 @@ function _handleSheetAppend(body) {
       title: row[4] || "",
       url: row[5] || "",
     });
+    _bumpPostStats(body.license_key, "");
   }
   return _json({ ok: true });
+}
+
+function _handleErrorLog(body) {
+  const errText = String(body.error || "Unknown error").slice(0, 250);
+  _logActivity({
+    key: body.license_key,
+    action: "FAIL",
+    site: body.site || "",
+    target: body.target || "",
+    tab: body.tab || "",
+    title: body.title || "",
+    url: errText,
+  });
+  _bumpPostStats(body.license_key, errText);
+  return _json({ ok: true });
+}
+
+function _bumpPostStats(key, errText) {
+  try {
+    const keyClean = String(key || "").trim();
+    if (!keyClean) return;
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    const rows = sheet.getDataRange().getValues();
+    const nowIst = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HH:mm:ss");
+    const todayIst = nowIst.slice(0, 10);
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim() !== keyClean) continue;
+      const r = i + 1;
+      const prevSeen = String(rows[i][8] || "").trim();
+      sheet.getRange(r, 9).setValue(nowIst);
+      if (errText) {
+        sheet.getRange(r, 13).setValue(errText);
+      } else {
+        const total = (Number(rows[i][10]) || 0) + 1;
+        const today = prevSeen.slice(0, 10) === todayIst ? (Number(rows[i][11]) || 0) + 1 : 1;
+        sheet.getRange(r, 11).setValue(total);
+        sheet.getRange(r, 12).setValue(today);
+        if (rows[i][12]) sheet.getRange(r, 13).setValue("");
+      }
+      break;
+    }
+  } catch (e) {}
 }
 
 // Resolve a sheet/tab title from an optional gid (else the first sheet).

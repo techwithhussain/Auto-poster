@@ -71,6 +71,34 @@ class LicenseCheckResult:
     user_name: str = ""
     expires_at: str = ""
     allowed_sites: tuple[str, ...] = ("ALL",)
+    notice: str = ""
+
+
+def get_device_info() -> str:
+    """Return a concise PC/OS label for admin visibility in the License Sheet."""
+    import getpass
+
+    try:
+        user = getpass.getuser()
+    except Exception:
+        user = "user"
+    return f"{platform.node()} | {user} | {platform.system()} {platform.release()}"[:120]
+
+
+def get_running_app_version() -> str:
+    """Read local version.json and return 'vX.Y.Z'."""
+    import sys
+
+    root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+    vfile = root / "version.json"
+    if vfile.is_file():
+        try:
+            ver = str(json.loads(vfile.read_text(encoding="utf-8")).get("version", "")).strip()
+            if ver:
+                return f"v{ver}"
+        except Exception:
+            pass
+    return ""
 
 
 def get_machine_id() -> str:
@@ -173,6 +201,8 @@ def _verify_via_apps_script(api_url: str, key_clean: str, current_machine: str) 
                 "secret": secret,
                 "license_key": key_clean,
                 "machine_id": current_machine,
+                "app_version": get_running_app_version(),
+                "device_info": get_device_info(),
             },
             timeout=12,
         )
@@ -186,6 +216,7 @@ def _verify_via_apps_script(api_url: str, key_clean: str, current_machine: str) 
         user_name=str(data.get("user_name", "")),
         expires_at=str(data.get("expires_at", "")),
         allowed_sites=parse_allowed_sites(data.get("allowed_sites")),
+        notice=str(data.get("notice", "")).strip(),
     )
 
 

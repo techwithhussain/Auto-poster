@@ -43,6 +43,7 @@ from src.config import (
 )
 from src.content_sources import load_posts_from_local_folder
 from src.google_docs_reader import load_google_doc_posts
+from src.google_remote import report_post_error_async
 from src.google_sheets_writer import open_sheet_logger
 from src.indexer import boost_custom_urls, run_sheet_index_boost
 from src.license_manager import (
@@ -939,6 +940,11 @@ class AutoPosterApp(ctk.CTk):
                             save_license_key(LICENSE_FILE, saved_key, res.user_name, self.allowed_sites)  # type: ignore[attr-defined]
                         self._apply_allowed_sites_ui(res.user_name)  # type: ignore[attr-defined]
                         self._append_log(f"✓ License verified: {res.message}")  # type: ignore[attr-defined]
+                        notice = str(getattr(res, "notice", "") or "").strip()
+                        if notice and notice != getattr(self, "_last_notice_shown", ""):
+                            self._last_notice_shown = notice
+                            self._append_log(f"📢 Admin Notice: {notice}")
+                            self._show_admin_notice_popup(notice)
                     else:
                         if "unreachable" in res.message.lower() and self.license_verified:  # type: ignore[attr-defined]
                             self._append_log("⚠️ Offline mode — using cached license.")
@@ -1135,6 +1141,26 @@ class AutoPosterApp(ctk.CTk):
         key_entry.bind("<Return>", lambda _e: activate())
         act_btn = ctk.CTkButton(dlg, text="Activate License", width=180, command=activate)
         act_btn.pack(pady=(8, 14))
+
+    def _show_admin_notice_popup(self, notice: str) -> None:
+        dlg = ctk.CTkToplevel(self)
+        dlg.title("Notice from Admin")
+        dlg.geometry("430x210")
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        ctk.CTkLabel(
+            dlg,
+            text="📢 Announcement",
+            font=ctk.CTkFont(size=16, weight="bold"),
+        ).pack(pady=(16, 8))
+        ctk.CTkLabel(
+            dlg,
+            text=notice,
+            wraplength=390,
+            justify="center",
+            font=ctk.CTkFont(size=13),
+        ).pack(padx=18, pady=6)
+        ctk.CTkButton(dlg, text="OK", width=110, command=dlg.destroy).pack(pady=(12, 16))
 
     def _apply_plugin_sync_result(self, sync_res) -> None:
         if sync_res.rejected:
@@ -2675,6 +2701,7 @@ class AutoPosterApp(ctk.CTk):
                                 failed_count += 1
                                 failed_items.append(item)
                                 log(f"  ✗ FAILED ({elapsed:.1f}s): {exc}")
+                                report_post_error_async(plugin.info.key, item.tab_name, item.title, str(exc), target=sheet_id)
 
                             result = PostResult(
                                 site_key=plugin.info.key,

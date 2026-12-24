@@ -808,6 +808,53 @@ def test_plugin_sync_enforces_sha256_and_rejects_tampered(tmp_path, monkeypatch)
     assert not (ext_dir / "demo.py").exists()
 
 
+def test_license_telemetry_notice_and_error_log(monkeypatch):
+    from src.google_remote import RemoteGoogle
+    from src.license_manager import verify_license_online
+
+    captured = []
+
+    class _Resp:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._payload
+
+    def _fake_post(url, json=None, timeout=12):
+        captured.append(json)
+        if json.get("action") == "error_log":
+            return _Resp({"ok": True})
+        return _Resp(
+            {
+                "valid": True,
+                "message": "Active (Sahil)",
+                "user_name": "Sahil",
+                "allowed_sites": ["ALL"],
+                "notice": "Welcome to v1.4.38!",
+            }
+        )
+
+    monkeypatch.setattr("src.license_manager.requests.post", _fake_post)
+    monkeypatch.setattr("src.google_remote.requests.post", _fake_post)
+
+    res = verify_license_online("KEY-1", Path("missing.json"), api_url="https://script.google.com/macros/s/x/exec")
+    assert res.valid is True
+    assert res.notice == "Welcome to v1.4.38!"
+    assert "app_version" in captured[0]
+    assert "device_info" in captured[0]
+
+    rg = RemoteGoogle(api_url="https://script.google.com/macros/s/x/exec", secret="sec", license_key="KEY-1")
+    rg.log_error("ijsra", "Tab 1", "Test Title", "Upload timeout", target="sheet123")
+    assert captured[1]["action"] == "error_log"
+    assert captured[1]["site"] == "ijsra"
+    assert captured[1]["error"] == "Upload timeout"
+
+
+
 
 
 

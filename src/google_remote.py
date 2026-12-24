@@ -91,3 +91,32 @@ class RemoteGoogle:
         if gid is not None:
             payload["gid"] = gid
         self._post(payload)
+
+    def log_error(self, site: str, tab: str, title: str, error: str, target: str = "") -> None:
+        """Best-effort failure log to the master Activity sheet."""
+        self._post(
+            {
+                "action": "error_log",
+                "site": site,
+                "tab": tab,
+                "title": title[:120],
+                "error": str(error)[:250],
+                "target": target,
+            }
+        )
+
+
+def report_post_error_async(site: str, tab: str, title: str, error: str, target: str = "") -> None:
+    """Send post failure details to the admin Activity sheet in a background thread."""
+    import threading
+
+    if not use_remote_google():
+        return
+
+    def _bg() -> None:
+        try:
+            RemoteGoogle().log_error(site=site, tab=tab, title=title, error=error, target=target)
+        except Exception:
+            pass
+
+    threading.Thread(target=_bg, daemon=True).start()
