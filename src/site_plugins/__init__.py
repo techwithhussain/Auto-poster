@@ -47,15 +47,26 @@ class SitePlugin(Protocol):
 
 
 def _load_external_plugins(ext_dir) -> list[SitePlugin]:
-    """Load/override plugins dynamically from external `src/site_plugins/*.py` (for live updates)."""
+    """Load/override plugins dynamically from external `src/site_plugins/*.py` (SHA-256 verified)."""
     import importlib.util
     import inspect
+
+    from src.plugin_sync import is_valid_external_plugin, load_local_manifest
 
     loaded: list[SitePlugin] = []
     if not ext_dir.exists():
         return loaded
+    manifest = load_local_manifest(ext_dir)
+    if not manifest:
+        return loaded
     for py_file in sorted(ext_dir.glob("*.py")):
         if py_file.name in ("__init__.py", "custom_recipe.py"):
+            continue
+        if not is_valid_external_plugin(py_file, manifest):
+            try:
+                py_file.unlink()
+            except Exception:
+                pass
             continue
         try:
             spec = importlib.util.spec_from_file_location(f"ext_plugin_{py_file.stem}", py_file)
@@ -123,8 +134,14 @@ def get_all_plugins() -> dict[str, SitePlugin]:
 
     app_root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent
     if getattr(sys, "frozen", False):
-        for ext_p in _load_external_plugins(app_root / "src" / "site_plugins"):
+        ext_dir = app_root / "src" / "site_plugins"
+        for ext_p in _load_external_plugins(ext_dir):
             plugins_by_key[ext_p.info.key] = ext_p
+        from src.plugin_sync import load_local_manifest
+
+        manifest = load_local_manifest(ext_dir)
+        for rem_key in manifest.get("removed_keys", []):
+            plugins_by_key.pop(str(rem_key), None)
 
     custom_dir = app_root / "custom_sites"
     for recipe in load_all_recipes(custom_dir):

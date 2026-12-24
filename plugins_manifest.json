@@ -1,0 +1,96 @@
+{
+  "manifest_version": 1,
+  "removed_keys": [],
+  "plugins": {
+    "archive_org.py": {
+      "key": "archive_org",
+      "sha256": "d3ebc7e308ac775473b80eb139419ff3aa2a6fa7079f2ef501c22bf79c0318f5",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/archive_org.py"
+    },
+    "britironriders_proboards.py": {
+      "key": "britironriders_proboards",
+      "sha256": "e890e9b26b9ed935b58c30fede99da5be779783668f24cfbaa12be44c1362aa4",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/britironriders_proboards.py"
+    },
+    "downatthemac_proboards.py": {
+      "key": "downatthemac_proboards",
+      "sha256": "e6a9556ae61df399f285e88d2a44823820d73b0a45da03f9ab3bed16350cafbf",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/downatthemac_proboards.py"
+    },
+    "efomp_jobs.py": {
+      "key": "efomp_jobs",
+      "sha256": "db4d4909c7957afb639fd54d517f5400a26030b49261bdc3880bfe0a797d017a",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/efomp_jobs.py"
+    },
+    "gasoccerforum.py": {
+      "key": "gasoccerforum",
+      "sha256": "b837af260062ec102502b108ce209ff33e2f1f1757afa254c061eef42ab1522b",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/gasoccerforum.py"
+    },
+    "goodreads.py": {
+      "key": "goodreads",
+      "sha256": "fc7ced30161e6cc9fbcc8ab8e79f82825a724a6e7bfa2a30bd55a353516121d7",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/goodreads.py"
+    },
+    "hellopoetry.py": {
+      "key": "hellopoetry",
+      "sha256": "6ca80ed3ceec3650080e455bb62ecda1b1fb28dfa874a6c8cf435f007700ca04",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/hellopoetry.py"
+    },
+    "ijsra.py": {
+      "key": "ijsra",
+      "sha256": "b7ed5591590ada0de4bdde38e4ea9d154f7d55e899a0d38ad45502376a26a286",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/ijsra.py"
+    },
+    "instagram.py": {
+      "key": "instagram",
+      "sha256": "662095609d05a0191ae005c3027742e152b9636b0dff5594529dee5b852afac1",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/instagram.py"
+    },
+    "monovell_proboards.py": {
+      "key": "monovell_proboards",
+      "sha256": "8cc91dfa904561392a8ed5019e6150f548c9070b4dedbd2c38f5644b60d266ab",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/monovell_proboards.py"
+    },
+    "odoo_getting_started.py": {
+      "key": "odoo_getting_started",
+      "sha256": "d6a6ba2e7724dcfa261b911ac33fb964d054df28b6e832f23fd4edbf98762beb",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/odoo_getting_started.py"
+    },
+    "on3_boards.py": {
+      "key": "on3_boards",
+      "sha256": "529d40d3f06db0adcebfb2dbdf61b0992f70d69eaa4820985acb7bdbcab92f22",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/on3_boards.py"
+    },
+    "pinterest.py": {
+      "key": "pinterest",
+      "sha256": "ca832307568236abd4eba0c5baa6a5c91fb5ba8d6ebd7ff68912700c9845020d",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/pinterest.py"
+    },
+    "quizlet.py": {
+      "key": "quizlet",
+      "sha256": "5515f2526202b994a003571ff858459a1a36d18e7a516dabeeb92b6401a38dd6",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/quizlet.py"
+    },
+    "scribd.py": {
+      "key": "scribd",
+      "sha256": "aaa6500a1084688cbd0e4358d092f22f1a9be74a6926bfad074e9a78afd52eb2",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/scribd.py"
+    },
+    "shears_foundation.py": {
+      "key": "shears_foundation",
+      "sha256": "c0e00702bf133b760f55fb5b8a7caefba97b561a90066933da36c6c33ab0a0ff",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/shears_foundation.py"
+    },
+    "stardewvalley.py": {
+      "key": "stardew_forum",
+      "sha256": "a2b49146617e0234da90c2d0a61b5ef23e5c24b03cea8e93e8e7ae69278e5fca",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/stardewvalley.py"
+    },
+    "ultimate_guitar.py": {
+      "key": "ultimate_guitar",
+      "sha256": "e497e996a3b274e906edd733ba592790f28259dd776773b03b0a31f59c4e22c6",
+      "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/ultimate_guitar.py"
+    }
+  }
+}

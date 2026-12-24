@@ -74,6 +74,7 @@ from src.site_finder import (
     TIME_FILTERS,
     search_google_serper,
 )
+from src.plugin_sync import sync_plugins
 from src.site_plugins import get_all_plugins
 from src.updater import apply_installer_update, apply_update_from_zip, check_for_updates, get_local_version, restart_app
 
@@ -1135,13 +1136,28 @@ class AutoPosterApp(ctk.CTk):
         act_btn = ctk.CTkButton(dlg, text="Activate License", width=180, command=activate)
         act_btn.pack(pady=(8, 14))
 
+    def _apply_plugin_sync_result(self, sync_res) -> None:
+        if sync_res.rejected:
+            self._append_log(f"⚠ Rejected unverified plugin(s): {', '.join(sync_res.rejected)}")
+        if sync_res.changed:
+            self._reload_plugins()
+            parts: list[str] = []
+            if sync_res.updated:
+                parts.append(f"{len(sync_res.updated)} updated")
+            if sync_res.removed:
+                parts.append(f"{len(sync_res.removed)} removed")
+            if parts:
+                self._append_log(f"⚡ Instant plugin sync: {', '.join(parts)} (ready to use!)")
+
     def _check_update_clicked(self) -> None:
         self.update_btn.configure(state="disabled", text="Checking...")
 
         def worker() -> None:
+            sync_res = sync_plugins(ROOT)
             info = check_for_updates(ROOT)
 
             def on_ui() -> None:
+                self._apply_plugin_sync_result(sync_res)
                 self.update_btn.configure(state="normal", text="Check Update")
                 if info.error:
                     self._append_log(f"[Update] {info.error}")
@@ -1156,12 +1172,14 @@ class AutoPosterApp(ctk.CTk):
         threading.Thread(target=worker, daemon=True).start()
 
     def _check_update_on_startup(self) -> None:
-        """On launch, silently check for updates and, if required, block until updated."""
+        """On launch, silently sync plugins and check for app updates."""
 
         def worker() -> None:
+            sync_res = sync_plugins(ROOT)
             info = check_for_updates(ROOT)
 
             def on_ui() -> None:
+                self._apply_plugin_sync_result(sync_res)
                 if info.available:
                     self._append_log(
                         f"🆕 Update available: v{info.current_version} -> v{info.latest_version}"

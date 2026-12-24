@@ -742,6 +742,73 @@ def test_ijsra_plugin_registered_and_targets_declaration_field():
     assert p.info.default_delay <= 5.0
 
 
+def test_plugin_sync_enforces_sha256_and_rejects_tampered(tmp_path, monkeypatch):
+    import json
+    from src.plugin_sync import sha256_bytes, sync_plugins
+    from src.site_plugins import _load_external_plugins
+
+    ext_dir = tmp_path / "src" / "site_plugins"
+    ext_dir.mkdir(parents=True)
+    # Drop an unauthorized/fake plugin file and a stale removed plugin
+    (ext_dir / "fake_bypass.py").write_text("print('bypass')", encoding="utf-8")
+
+    good_code = b"class DemoPlugin:\n    info = None\n    def post_one(self, *a):\n        return ''\n"
+    good_sha = sha256_bytes(good_code)
+    manifest = {
+        "manifest_version": 1,
+        "removed_keys": ["old_site"],
+        "plugins": {
+            "demo.py": {
+                "key": "demo",
+                "sha256": good_sha,
+                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/demo.py",
+            },
+            "tampered.py": {
+                "key": "tampered",
+                "sha256": "0" * 64,
+                "url": "https://raw.githubusercontent.com/techwithhussain/Auto-poster/main/src/site_plugins/tampered.py",
+            },
+        },
+    }
+
+    class _Resp:
+        def __init__(self, content: bytes, json_data=None):
+            self.content = content
+            self._json = json_data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._json
+
+    def _fake_get(url, **kwargs):
+        if url.endswith("plugins_manifest.json"):
+            return _Resp(b"", json_data=manifest)
+        if url.endswith("demo.py"):
+            return _Resp(good_code)
+        if url.endswith("tampered.py"):
+            return _Resp(b"evil_code = 1")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr("src.plugin_sync.requests.get", _fake_get)
+    res = sync_plugins(tmp_path, force=True)
+
+    assert res.updated == ["demo.py"]
+    assert res.removed == ["fake_bypass.py"]
+    assert res.rejected == ["tampered.py"]
+    assert not (ext_dir / "fake_bypass.py").exists()
+    assert not (ext_dir / "tampered.py").exists()
+    assert (ext_dir / "demo.py").is_file()
+
+    # Now tamper with demo.py on disk -> _load_external_plugins must refuse & delete it
+    (ext_dir / "demo.py").write_text("tampered_on_disk = True", encoding="utf-8")
+    loaded = _load_external_plugins(ext_dir)
+    assert loaded == []
+    assert not (ext_dir / "demo.py").exists()
+
+
+
 
 
 

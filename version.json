@@ -1,9 +1,9 @@
 {
-  "version": "1.4.35",
+  "version": "1.4.36",
   "download_url": "https://github.com/techwithhussain/Auto-poster/archive/refs/heads/main.zip",
-  "notes": "Added IJSRA (PDF Upload) plugin & fixed installer version.json update.",
-  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.35/AutoPosterPro_Setup.exe",
+  "notes": "Added SHA-256 verified Instant Plugin Hot-Sync (new websites & plugin fixes update in 2 seconds without reinstalling).",
+  "installer_url": "https://github.com/techwithhussain/Auto-poster/releases/download/v1.4.36/AutoPosterPro_Setup.exe",
   "force_update": false,
-  "installer_sha256": "4588db50b8a1f7195c7f7f59c1b2c77eb494bb9b6ba2b47e08dc46f1a77a0cb1",
+  "installer_sha256": "d4fd33daedd5ce7b9a16d871516aa04548f385f784b552fb8dab9fa74ca904d5",
   "zip_sha256": ""
 }
