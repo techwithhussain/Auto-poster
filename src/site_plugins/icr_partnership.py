@@ -69,10 +69,11 @@ class IcrPartnershipPlugin:
         )
 
     def _expand_supplementary_if_needed(self, page) -> None:
-        summary = page.locator(self.DETAILS_SUMMARY_SEL).first
         try:
-            if summary.is_visible():
-                summary.click()
+            page.evaluate(
+                "const d = document.querySelector('#edit-supplementary-information'); "
+                "if (d && !d.open) { d.open = true; }"
+            )
         except Exception:
             pass
 
@@ -88,6 +89,7 @@ class IcrPartnershipPlugin:
 
         # Reload form instead of clicking Remove (clicking Remove deletes the uploaded PDF on Drupal)
         page.goto(self.FORM_URL, wait_until="domcontentloaded", timeout=25000)
+        time.sleep(0.4)
         self._expand_supplementary_if_needed(page)
         file_input.wait_for(state="visible", timeout=15000)
 
