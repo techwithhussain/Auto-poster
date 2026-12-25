@@ -866,18 +866,14 @@ def test_icr_partnership_plugin_registered():
     assert p.info.default_delay <= 3.0
 
 
-def test_masseffectfanfic_plugin_registered_and_extracts_post_url():
+def test_masseffectfanfic_plugin_registered_and_targets_board_6():
     from src.site_plugins import get_all_plugins
 
     plugins = get_all_plugins()
     assert "masseffectfanfic_proboards" in plugins
     p = plugins["masseffectfanfic_proboards"]
-    assert p.info.login_url == "https://masseffectfanfic.proboards.com/post/81259/quote/8499"
-
-    class _FakePage:
-        url = "https://masseffectfanfic.proboards.com/thread/8499/proven-methods?page=1#post-82096"
-
-    assert p._extract_only_this_post_url(_FakePage()) == "https://masseffectfanfic.proboards.com/post/82096"
+    assert p.info.login_url == "https://masseffectfanfic.proboards.com/thread/new/6"
+    assert p.NEW_THREAD_URL == "https://masseffectfanfic.proboards.com/thread/new/6"
 
 
 

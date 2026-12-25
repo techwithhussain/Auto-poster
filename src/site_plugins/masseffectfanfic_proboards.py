@@ -1,8 +1,7 @@
-"""MassEffectFanfic Forum (ProBoards) quote/reply plugin (https://masseffectfanfic.proboards.com/post/81259/quote/8499)."""
+"""MassEffectFanfic Forum (ProBoards) plugin (https://masseffectfanfic.proboards.com/thread/new/6)."""
 
 from __future__ import annotations
 
-import re
 import time
 from typing import Callable
 
@@ -12,19 +11,18 @@ from src.site_plugins import SiteInfo
 
 
 class MassEffectFanficProboardsPlugin:
-    """Posts Google Doc tabs or Local Folder items as replies and extracts 'Link to only this post'."""
+    """Posts Google Doc tabs or Local Folder items as new threads on masseffectfanfic.proboards.com board 6."""
 
     info = SiteInfo(
         key="masseffectfanfic_proboards",
-        display_name="MassEffectFanfic (ProBoards Reply)",
-        login_url="https://masseffectfanfic.proboards.com/post/81259/quote/8499",
+        display_name="MassEffectFanfic (ProBoards)",
+        login_url="https://masseffectfanfic.proboards.com/thread/new/6",
         chrome_profile_dir=r"C:\ChromeDebugMassEffectFanfic",
         default_delay=8.0,
-        notes="Log in to MassEffectFanfic (ProBoards) in Chrome; posts reply & saves 'Link to only this post' URL.",
+        notes="Log in to MassEffectFanfic (ProBoards) in Chrome; creates thread on board 6 & saves live URL.",
     )
 
-    QUOTE_POST_URL = "https://masseffectfanfic.proboards.com/post/81259/quote/8499"
-    BASE_URL = "https://masseffectfanfic.proboards.com"
+    NEW_THREAD_URL = "https://masseffectfanfic.proboards.com/thread/new/6"
 
     def _has_logout(self, page) -> bool:
         try:
@@ -36,19 +34,14 @@ class MassEffectFanficProboardsPlugin:
         try:
             if not self._has_logout(page):
                 return False
-            return (
-                page.locator(
-                    "input[type='submit'][value='Create Post']:visible, .ui-wysiwyg:visible, textarea[name='message']:visible"
-                ).count()
-                > 0
-            )
+            return page.locator("input[name='subject']:visible").count() > 0
         except Exception:
             return False
 
-    def _goto_quote_page(self, page) -> None:
+    def _goto_new_thread_page(self, page) -> None:
         for attempt in range(2):
             try:
-                page.goto(self.QUOTE_POST_URL, wait_until="domcontentloaded", timeout=25000)
+                page.goto(self.NEW_THREAD_URL, wait_until="domcontentloaded", timeout=25000)
                 return
             except Exception as exc:
                 if "interrupted by another navigation" in str(exc) and attempt == 0:
@@ -62,7 +55,7 @@ class MassEffectFanficProboardsPlugin:
             log("✓ Logged in to MassEffectFanfic (ProBoards)!")
             return
 
-        self._goto_quote_page(page)
+        self._goto_new_thread_page(page)
         time.sleep(1.5)
         if self._is_logged_in_and_ready(page):
             log("✓ Logged in to MassEffectFanfic (ProBoards)!")
@@ -70,7 +63,7 @@ class MassEffectFanficProboardsPlugin:
 
         play_alert_sound()
         log("🔐 Please log in to MassEffectFanfic (ProBoards) in Chrome (waiting up to 90s) ...")
-        # Use exact text 'Login' (never href*='login', because ProBoards logout URL is login.proboards.com/logout!)
+        # Never use href*='login' because ProBoards logout URL is login.proboards.com/logout
         login_link = page.locator("a:has-text('Login'):visible").first
         try:
             if login_link.is_visible():
@@ -91,34 +84,13 @@ class MassEffectFanficProboardsPlugin:
             except Exception:
                 pass
 
-        self._goto_quote_page(page)
+        self._goto_new_thread_page(page)
         time.sleep(1.5)
         if self._is_logged_in_and_ready(page):
             log("✓ Logged in to MassEffectFanfic (ProBoards)!")
             return
 
         raise RuntimeError("Not logged in to MassEffectFanfic (ProBoards) — complete login in Chrome first")
-
-    def _extract_only_this_post_url(self, page) -> str:
-        """Return 'Link to only this post' (https://masseffectfanfic.proboards.com/post/<id>)."""
-        cur_url = page.url or ""
-        m = re.search(r"#(?:post-)?(\d+)\b", cur_url)
-        if m:
-            return f"{self.BASE_URL}/post/{m.group(1)}"
-
-        # Check the last post row on the thread page (ProBoards uses id="post-<id>")
-        try:
-            posts = page.locator("tr.post[id^='post-'], div.post[id^='post-'], [id^='post-'].item")
-            count = posts.count()
-            if count > 0:
-                last_id = posts.nth(count - 1).get_attribute("id") or ""
-                m2 = re.search(r"post-(\d+)", last_id)
-                if m2:
-                    return f"{self.BASE_URL}/post/{m2.group(1)}"
-        except Exception:
-            pass
-
-        return cur_url
 
     def post_one(
         self,
@@ -127,57 +99,62 @@ class MassEffectFanficProboardsPlugin:
         dry_run: bool,
         log: Callable[[str], None],
     ) -> str:
-        page.goto(self.QUOTE_POST_URL, wait_until="domcontentloaded", timeout=25000)
+        self._goto_new_thread_page(page)
         time.sleep(0.8)
 
-        # Switch to BBCode tab for clean, exact text + emoji entry (replaces pre-filled quote)
+        subject_text = item.title.strip()[:100]
+        subject_input = page.locator("input[name='subject']").first
+        subject_input.wait_for(state="visible", timeout=15000)
+        subject_input.click()
+        subject_input.fill(subject_text)
+        time.sleep(0.3)
+
+        # Switch to BBCode tab for clean, exact text + emoji entry
         bbcode_tab = page.locator(".ui-wysiwyg .tabs li.bbcode a").first
         if bbcode_tab.is_visible():
             bbcode_tab.click()
             time.sleep(0.3)
 
-        body_text = f"{item.title.strip()}\n\n{item.description.strip()}" if item.title.strip() else item.description.strip()
-
         msg_textarea = page.locator("textarea[name='message']").first
         if msg_textarea.is_visible():
             msg_textarea.click()
-            msg_textarea.fill(body_text)
+            msg_textarea.fill(item.description)
         else:
             iframe_loc = page.frame_locator(".ui-wysiwyg iframe, iframe.ui-wysiwyg-iframe").first.locator("body")
             iframe_loc.click()
-            iframe_loc.fill(body_text)
+            iframe_loc.fill(item.description)
 
         time.sleep(0.4)
-        log(f"  ✍ Filled post body ({len(body_text):,} chars)")
+        log(f"  ✍ Filled Subject ({len(subject_text)} chars) + {len(item.description):,} chars content")
 
         if dry_run:
-            log(f"  [DRY-RUN] ✓ Form filled: {item.title[:55]}")
-            return f"DRY_RUN://{self.QUOTE_POST_URL}"
+            log(f"  [DRY-RUN] ✓ Form filled: {subject_text[:55]}")
+            return f"DRY_RUN://{self.NEW_THREAD_URL}"
 
         create_btn = page.locator(
-            "input[type='submit'][name='post'][value='Create Post'], "
-            "input[type='submit'][value='Create Post'], "
-            "button:has-text('Create Post')"
+            "input[type='submit'][name='post'][value='Create Thread'], "
+            "input[type='submit'][value='Create Thread'], "
+            "button:has-text('Create Thread')"
         ).first
         create_btn.wait_for(state="visible", timeout=10000)
         create_btn.click()
-        log("  ⏳ Clicked Create Post — waiting for post URL ...")
+        log("  ⏳ Clicked Create Thread — waiting for live URL ...")
 
         deadline = time.monotonic() + 45.0
         captcha_notified = False
-        while "/quote/" in (page.url or "") and time.monotonic() < deadline:
+        while "/thread/new/" in (page.url or "") and time.monotonic() < deadline:
             if not captcha_notified:
                 try:
                     if page.locator("iframe[src*='recaptcha'], iframe[src*='hcaptcha']").first.is_visible():
                         captcha_notified = True
                         deadline = max(deadline, time.monotonic() + 90.0)
                         play_alert_sound()
-                        log("  ⚠️ CAPTCHA visible in Chrome — solve it & click Create Post (waiting 90s) ...")
+                        log("  ⚠️ CAPTCHA visible in Chrome — solve it & click Create Thread (waiting 90s) ...")
                 except Exception:
                     pass
             time.sleep(0.4)
 
-        if "/quote/" in (page.url or ""):
+        if "/thread/new/" in (page.url or ""):
             for err_sel in (".ui-dialog-content", ".error", ".ui-state-error"):
                 try:
                     loc = page.locator(err_sel).first
@@ -189,8 +166,6 @@ class MassEffectFanficProboardsPlugin:
                     raise
                 except Exception:
                     pass
-            raise RuntimeError("Stayed on /quote/ page — check forum validation or cooldown in Chrome")
+            raise RuntimeError("Stayed on /thread/new/6 — check forum validation or cooldown in Chrome")
 
-        time.sleep(0.5)
-        return self._extract_only_this_post_url(page)
-
+        return page.url
